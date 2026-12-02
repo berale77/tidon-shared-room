@@ -393,7 +393,7 @@ function homePage(){
  ${S.run?`<div class="line" style="margin-top:15px">${S.run.phase==='final'?btn('תוצאות המשחק האחרון','last','trophy'):btn('פתיחת משחק חדש','restart','plus')}</div>`:''}`;
 }
 function intro(title,sub,art){return `<div class="pageIntro line">${objectArt(art)}<div><h1>${title}</h1><p>${sub}</p></div></div>`;}
-function peoplePage(){return `${intro('משתתפים','לכל שם ייווצרו שלושה כרטיסי תשובה אישיים.','people')}<div class="split"><section class="panel stack"><label class="field" for="names">רשימת שמות<textarea id="names" rows="8" placeholder="שלמה&#10;דוד&#10;חיים">${esc(S.rosterText)}</textarea></label><p class="hint">שם בכל שורה, או הפרדה בפסיקים. עד 120 משתתפים. לשמות זהים יופיע מספר אישי.</p><p id="rosterCount" class="small"></p><p class="err" id="rosterErr" role="status"></p><div class="line">${btn(S.startAfter==='people'?'שמירה והתחלת המשחק':'שמירת הרשימה','savePeople','check','primary')}${btn('להדפסת הכרטיסים','peoplePrint','print')}</div></section><section class="panel"><h2>הקבוצה שלי · ${S.people.length}</h2>${S.people.length?`<div class="previewList">${S.people.map(p=>`<span class="nameTag">${esc(p.name)} <small>#${p.id+1}</small></span>`).join('')}</div>`:`<div class="empty">${objectArt('people')}<p>השמות יופיעו כאן אחרי שמירת הרשימה.</p></div>`}</section></div>`;}
+function peoplePage(){return `${intro('משתתפים','לכל שם ייווצרו שלושה כרטיסי תשובה אישיים.','people')}<div class="split"><section class="panel stack"><label class="field" for="names">רשימת שמות<textarea id="names" rows="8" placeholder="שלמה&#10;דוד&#10;חיים">${esc(S.rosterText)}</textarea></label><p class="hint">שם בכל שורה, או הפרדה בפסיקים. עד 120 משתתפים. לשמות זהים יופיע מספר אישי.</p><p id="rosterCount" class="small"></p><p class="err" id="rosterErr" role="status"></p><div class="line">${btn(S.startAfter==='people'?'שמירה והתחלת המשחק':'שמירת הרשימה','savePeople','check','primary')}${btn('להדפסת הכרטיסים','peoplePrint','print')}${btn('שימוש בכרטיסים שכבר הודפסו','reuseCards','cards')}</div></section><section class="panel"><h2>הקבוצה שלי · ${S.people.length}</h2>${S.people.length?`<div class="previewList">${S.people.map(p=>`<span class="nameTag">${esc(p.name)} <small>#${p.id+1}</small></span>`).join('')}</div>`:`<div class="empty">${objectArt('people')}<p>השמות יופיעו כאן אחרי שמירת הרשימה.</p></div>`}</section></div>`;}
 const parseNames=text=>text.split(/[\n,;،，]+/).map(n=>n.trim()).filter(Boolean);
 function showCount(){const el=$('#rosterCount');if(el)el.textContent=parseNames(S.rosterText).length+' מתוך 120 משתתפים';}
 function savePeople(next){
@@ -404,6 +404,23 @@ function savePeople(next){
  const available=Array.from({length:120},(_,i)=>i).filter(i=>!used.has(i)).sort((a,b)=>Number(oldIds.has(a))-Number(oldIds.has(b)));
  roster.forEach(p=>{if(p.id===null)p.id=available.shift();});
  S.people=roster;S.rosterText=names.join('\n');save();if(next)go(next);else{render();showCount();}toast('רשימת המשתתפים נשמרה');return true;
+}
+function openReuseCards(){
+ const rows=S.people.map(p=>`${p.id+1}: ${p.name}`).join('\n');
+ modal('שימוש בכרטיסים שכבר הודפסו',`<div class="stack"><p>הזינו את המספר והשם שמופיעים על הכרטיסים המודפסים, שורה לכל משתתף.</p><label class="field" for="reusedCards">מספר כרטיס ושם<textarea id="reusedCards" rows="9" placeholder="1: יוסי&#10;2: דודי&#10;3: שמולי">${esc(rows)}</textarea></label><p class="hint">אפשר גם להזין רק שמות לפי סדר המספרים. אין צורך להדפיס שוב; שלושת הכרטיסים של כל מספר יזוהו אוטומטית.</p><p class="err" id="reuseErr" role="status"></p></div>`,btn('שמירה ושימוש בכרטיסים','saveReuseCards','check','primary')+btn('ביטול','close'));
+}
+function saveReuseCards(){
+ const lines=$('#reusedCards').value.split(/\n+/).map(v=>v.trim()).filter(Boolean),used=new Set(),roster=[];
+ if(!lines.length){$('#reuseErr').textContent='הוסיפו לפחות משתתף אחד.';return;}
+ if(lines.length>120){$('#reuseErr').textContent='אפשר להשתמש בעד 120 מספרי כרטיסים.';return;}
+ for(let i=0;i<lines.length;i++){
+  const m=lines[i].match(/^#?\s*(\d{1,3})\s*[:.\-–]\s*(.+)$/),number=m?Number(m[1]):i+1,name=(m?m[2]:lines[i]).trim();
+  if(number<1||number>120){$('#reuseErr').textContent=`מספר הכרטיס בשורה ${i+1} צריך להיות בין 1 ל־120.`;return;}
+  if(!name){$('#reuseErr').textContent=`חסר שם בשורה ${i+1}.`;return;}
+  if(used.has(number)){$('#reuseErr').textContent=`מספר הכרטיס ${number} מופיע יותר מפעם אחת.`;return;}
+  used.add(number);roster.push({name,id:number-1});
+ }
+ S.people=roster;S.rosterText=roster.map(p=>p.name).join('\n');save();closeModal();go('people');toast('הכרטיסים המודפסים מוכנים לשימוש');
 }
 function questionsPage(){
  return `${intro('מאגר שאלות','לכל שאלה שלוש אפשרויות ותשובה נכונה אחת.','question')}<div class="between sectionTitle"><h2>${S.questions.length} שאלות במשחק</h2>${btn('הוספת שאלה','addQ','plus','primary')}</div><div class="stack">${S.questions.map((q,i)=>`<article class="qrow"><div class="qid"><span class="qindex">${String(i+1).padStart(2,'0')}</span><div><h3>${esc(q.text)}</h3><p class="small muted">תשובה נכונה · ${esc(q.answers[q.correct-1])}</p></div></div><div class="tools">${ib('עריכת שאלה '+(i+1),'editQ','edit',`data-id="${q.id}"`)}${ib('מחיקת שאלה '+(i+1),'deleteQ','trash',`data-id="${q.id}"`)}</div></article>`).join('')||'<div class="panel empty">הוסיפו שאלה ראשונה כדי להתחיל משחק.</div>'}</div>`;
@@ -420,7 +437,7 @@ function markerSVG(id){
 function printPage(){
  const p=S.people[0]||{id:0,name:'שם המשתתף'};
  return `${intro('הדפסת כרטיסים','שלושה צבעים, שלושה מספרים וסמן אישי בכל כרטיס.','print')}<div class="split"><section class="panel stack"><h2>גודל הכרטיסים</h2>${[['small','שלושה כרטיסים בעמוד','שלישייה אישית על דף A4 אחד.'],['large','כרטיס גדול בעמוד','דף A4 נפרד לכל כרטיס. מומלץ לקבוצה גדולה.']].map(([v,t,p])=>`<label class="radioRow"><input type="radio" name="size" value="${v}" ${S.size===v?'checked':''}><span><b>${t}</b><br><span class="hint">${p}</span></span></label>`).join('')}
- <p class="hint">השתמשו ברשימת השמות הנוכחית. בהדפסה בחרו A4, קנה מידה 100%, ללא כותרות עליונות ותחתונות. אפשר לבחור גם „שמירה כ־PDF”.</p><div class="line">${S.people.length?btn('הדפסה / שמירה כ־PDF','doPrint','print','primary'):btn('הוספת משתתפים','people','people','primary')}</div></section>
+ <p class="hint">השתמשו ברשימת השמות הנוכחית. בהדפסה בחרו A4, קנה מידה 100%, ללא כותרות עליונות ותחתונות. אפשר לבחור גם „שמירה כ־PDF”.</p><div class="line">${S.people.length?btn('הדפסה / שמירה כ־PDF','doPrint','print','primary'):btn('הוספת משתתפים','people','people','primary')}${btn('שימוש בכרטיסים שכבר הודפסו','reuseCards','cards')}</div></section>
  <section class="panel stack"><h2>תצוגה מקדימה</h2><div class="printSample"><div><span>כחול · תשובה</span><br><strong>1</strong><br><b>${esc(p.name)}</b><br><small>משתתף ${p.id+1}</small></div>${markerSVG(p.id*3)}</div><p class="hint">${S.people.length*3} כרטיסים · <span id="pageCount">${S.people.length*(S.size==='small'?1:3)}</span> עמודי A4</p></section></div>`;
 }
 function preparePrint(){
@@ -657,7 +674,7 @@ const actions={
  mute(){S.mute=!S.mute;if(S.mute&&audioCtx)audioCtx.suspend().catch(()=>{});save();shell();if(!S.mute)sfx('ding');toast(S.mute?'הצלילים כבויים':'הצלילים פועלים');},
  async full(){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{toast('הדפדפן לא הצליח לעבור למסך מלא');}},
  close(){if(S.qEdit&&$('#qt'))discardQ();else closeModal();},
- savePeople(){if(savePeople()&&S.startAfter==='people'&&S.people.length)startReal(!!S.forceStart);},
+ savePeople(){if(savePeople()&&S.startAfter==='people'&&S.people.length)startReal(!!S.forceStart);},reuseCards:openReuseCards,saveReuseCards,
  peoplePrint(){savePeople('print');},
  addQ(){S.qEdit={id:identity(),isNew:true,text:'',answers:['','',''],correct:1};save();openQ();},
  editQ(b){const q=S.questions.find(q=>q.id===b.dataset.id);if(q){S.qEdit=structuredClone(q);save();openQ();}},
