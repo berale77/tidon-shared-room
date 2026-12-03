@@ -169,3 +169,36 @@ const oldRender=render;render=function(){const v=oldRender.apply(this,arguments)
 document.addEventListener('pointerdown',unlock,{once:true});
 S.page='home';render();
 })();
+
+;(()=>{
+const params=new URLSearchParams(location.search);if(params.has('room')||params.has('scan'))return;
+const css=document.createElement('style');css.textContent=`
+#main{max-width:1500px;margin:auto}
+.eventHero{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 30%,#6546a2 0%,#251747 50%,#101126 100%);border:1px solid #ffffff25;box-shadow:0 20px 70px #0005}
+.eventHero:before{content:"";position:absolute;inset:-70%;z-index:-1;background:conic-gradient(from 0deg,transparent 0deg,#fbd65a22 30deg,transparent 60deg,#a5b4fc22 120deg,transparent 160deg,#fbd65a22 220deg,transparent 270deg);animation:tidonSpin 30s linear infinite}
+.eventDonuts>*{animation:tidonFloat 2.4s ease-in-out infinite;filter:drop-shadow(0 14px 14px #0006)}.eventDonuts>*:nth-child(2){animation-delay:-.8s}.eventDonuts>*:nth-child(3){animation-delay:-1.6s}
+.eventStart{animation:tidonGlow 2s ease-in-out infinite}
+.gameTop{padding:10px 14px;border-radius:16px;background:#28213f}
+.tidonProgress{display:flex;gap:5px;margin:12px 0}.tidonProgress i{height:7px;flex:1;background:#ffffff20;border-radius:8px}.tidonProgress i.done{background:#60e5ad}.tidonProgress i.now{background:#ffe478;box-shadow:0 0 14px #ffe478}
+.qstage{position:relative;overflow:hidden;background:radial-gradient(ellipse at top,#45336f,#1c1835 70%);border:1px solid #a99ae444;border-radius:28px;padding:clamp(16px,3vw,42px);box-shadow:0 18px 50px #0004}
+.qstage h1{font-size:clamp(28px,4vw,62px);line-height:1.15;text-wrap:balance}.qstage .ring{filter:drop-shadow(0 0 14px #ffe47866)}
+.tidonUrgent .ring{filter:drop-shadow(0 0 20px #ff604e);animation:tidonPulse .6s infinite}.tidonUrgent #arc{stroke:#ff766b}
+.tidonEnter{animation:tidonEnter .5s cubic-bezier(.2,.8,.2,1) both}
+.photoStage{background:radial-gradient(ellipse at top,#17646a,#16263e 75%)}.photoStage h1{color:#8cf5d2}
+.tidonScan{height:8px;border-radius:12px;background:linear-gradient(90deg,transparent,#64e8ff,transparent);animation:tidonSweep 1.4s ease-in-out infinite}
+.resultBanner{border-radius:24px;padding:clamp(18px,3vw,36px);background:linear-gradient(125deg,#174a43,#29204f);border:1px solid #70e8b866}
+.resultBanner .winnerDonut{animation:tidonFloat 1.8s infinite}.resultBanner h1{font-size:clamp(28px,4vw,56px)}
+.tidonStats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}.tidonStats>div{background:#ffffff0d;border:1px solid #ffffff22;border-radius:18px;padding:12px;text-align:center}.tidonStats strong{display:block;font-size:clamp(22px,4vw,48px);color:#ffe478}.tidonStats small{color:#e1dcf3}
+.podium .place{animation:tidonEnter .8s both}.podium .gold{box-shadow:0 0 32px #ffda5755}.podium .silver{animation-delay:.15s}.podium .bronze{animation-delay:.3s}
+@keyframes tidonSpin{to{transform:rotate(360deg)}}@keyframes tidonFloat{50%{transform:translateY(-9px) rotate(2deg)}}@keyframes tidonGlow{50%{box-shadow:0 0 40px #ffbf5577}}@keyframes tidonPulse{50%{transform:scale(1.07)}}@keyframes tidonEnter{from{opacity:0;transform:translateY(15px) scale(.98)}to{opacity:1;transform:none}}@keyframes tidonSweep{from{transform:translateX(-70%)}to{transform:translateX(70%)}}
+@media(prefers-reduced-motion:reduce){.eventHero:before,.eventDonuts>*,.eventStart,.tidonUrgent .ring,.tidonEnter,.tidonScan,.resultBanner .winnerDonut,.podium .place{animation:none!important}}
+`;document.head.append(css);
+let key='',clock;
+function decorateStage(){clearInterval(clock);const r=active();if(S.page!=='game'||!r)return;const main=document.getElementById('main'),k=r.key+':'+r.round+':'+r.phase,changed=k!==key;key=k;const ru=document.documentElement.lang==='ru',tr=(h,z)=>ru?z:h;const top=main.querySelector('.gameTop');if(top&&!main.querySelector('.tidonProgress')){const p=document.createElement('div');p.className='tidonProgress';p.setAttribute('aria-label',tr('התקדמות','Прогресс'));for(let i=0;i<r.questions.length;i++){const e=document.createElement('i');e.className=i<r.round?'done':i===r.round?'now':'';p.append(e)}top.after(p)}
+const stage=main.querySelector('.qstage,.resultBanner,.reviewGrid,.panel');if(changed&&stage)stage.classList.add('tidonEnter');
+if(r.phase==='count'){const tick=()=>stage?.classList.toggle('tidonUrgent',r.deadline-Date.now()<=3000);tick();clock=setInterval(tick,100);}
+if(r.phase==='scan'&&stage&&!stage.querySelector('.tidonScan')){const d=document.createElement('div');d.className='tidonScan';stage.append(d)}
+if(['score','final'].includes(r.phase)&&!main.querySelector('.tidonStats')){const q=r.questions[r.round],votes=r.history[r.round]||{},correct=r.people.filter(p=>votes[p.id]===q.correct).length,answered=r.people.filter(p=>votes[p.id]>0).length;const d=document.createElement('div');d.className='tidonStats';for(const [v,label] of [[correct,tr('ענו נכון','Верно')],[answered,tr('הצביעו','Ответили')],[Math.round(correct/r.people.length*100)+'%',tr('הצלחה בסיבוב','Успех в раунде')]]){const box=document.createElement('div'),n=document.createElement('strong'),l=document.createElement('small');n.textContent=v;l.textContent=label;box.append(n,l);d.append(box)}main.querySelector('.resultBanner')?.after(d)}
+}
+const prev=render;render=function(){const v=prev.apply(this,arguments);decorateStage();return v};decorateStage();
+})();
