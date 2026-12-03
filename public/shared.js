@@ -63,9 +63,9 @@ if(location.hash.startsWith('#'+key+'=')){try{const b=location.hash.slice(key.le
 if(new URLSearchParams(location.search).has('room')||new URLSearchParams(location.search).has('scan'))return;
 const roster=[{"id":0,"name":"100"},{"id":1,"name":"101"},{"id":2,"name":"102"},{"id":43,"name":"103"},{"id":44,"name":"104"},{"id":45,"name":"105"},{"id":46,"name":"106"},{"id":47,"name":"107"},{"id":48,"name":"108"},{"id":49,"name":"109"},{"id":50,"name":"110"},{"id":51,"name":"111"},{"id":52,"name":"112"},{"id":53,"name":"113"},{"id":54,"name":"114"},{"id":55,"name":"115"},{"id":56,"name":"116"},{"id":57,"name":"117"},{"id":58,"name":"118"},{"id":59,"name":"119"},{"id":60,"name":"120"},{"id":61,"name":"121"},{"id":62,"name":"122"},{"id":63,"name":"123"},{"id":64,"name":"124"},{"id":65,"name":"125"},{"id":66,"name":"126"},{"id":67,"name":"127"},{"id":68,"name":"128"},{"id":69,"name":"129"},{"id":70,"name":"130"},{"id":71,"name":"131"},{"id":72,"name":"132"},{"id":73,"name":"133"},{"id":74,"name":"134"},{"id":75,"name":"135"},{"id":76,"name":"136"},{"id":77,"name":"137"},{"id":78,"name":"138"},{"id":79,"name":"139"},{"id":80,"name":"140"}], questions=[{"id":"hanukkah-2026-1","text":"Что Всевышний создал в первый день?","answers":["Свет","Рыб","Человека"],"correct":1},{"id":"hanukkah-2026-2","text":"Каким маслом зажигали Менору в Храме?","answers":["Подсолнечным","Оливковым","Кокосовым"],"correct":2},{"id":"hanukkah-2026-3","text":"На сколько дней должно было хватить масла в найденном кувшине?","answers":["На 1 день","На 8 дней","На 5 дней"],"correct":1},{"id":"hanukkah-2026-4","text":"На сколько дней хватило масла благодаря чуду?","answers":["На 7 дней","На 1 день","На 8 дней"],"correct":3},{"id":"hanukkah-2026-5","text":"Во что играли дети, чтобы греки не догадались, что они учат Тору?","answers":["В севивон","В свечки","В мяч"],"correct":1},{"id":"hanukkah-2026-6","text":"Как называли евреев, которые сражались с греками?","answers":["Маккавеи","Праведники","Севивоны"],"correct":1},{"id":"hanukkah-2026-7","text":"В Хануку мы едим пончики и латкес. Какое чудо мы вспоминаем?","answers":["Чудо победы в войне","Чудо с кувшином масла","Чудо разделения моря"],"correct":2},{"id":"hanukkah-2026-8","text":"Сколько ночей длится Ханука?","answers":["7","8","10"],"correct":2},{"id":"hanukkah-2026-9","text":"Сколько ветвей было у Меноры в Храме?","answers":["9","8","7"],"correct":3},{"id":"hanukkah-2026-10","text":"Что круглое и сладкое мы едим на Хануку?","answers":["Пончик","Мацу","Яблоко"],"correct":1},{"id":"hanukkah-2026-11","text":"Как называется свеча, которой зажигают ханукальные свечи?","answers":["Севивон","Шамаш","Маккавей"],"correct":2}];
 const copy=x=>JSON.parse(JSON.stringify(x));
-function lock(){S.people=copy(roster);S.questions=copy(questions);S.rosterText=roster.map(p=>p.name).join('\n');S.size='small';}
+function lock(){S.people=copy(roster);if(!Array.isArray(S.questions)||!S.questions.length||!localStorage.getItem('tidon-custom-questions-v1'))S.questions=copy(questions);S.rosterText=roster.map(p=>p.name).join('\n');S.size='small';}
 lock();
-if(S.run && (JSON.stringify(S.run.people)!==JSON.stringify(roster)||JSON.stringify(S.run.questions)!==JSON.stringify(questions))) S.run=null;
+if(S.run && (JSON.stringify(S.run.people)!==JSON.stringify(roster)||false)) S.run=null;
 const priorSave=save;save=function(){lock();return priorSave.apply(this,arguments);};
 const priorRender=render;let previous='',audio=null,beat=null,muted=false;
 const style=document.createElement('style');style.textContent=`
@@ -81,7 +81,7 @@ const style=document.createElement('style');style.textContent=`
 function tone(freq,t,d=.16,type='triangle',volume=.045){if(!audio||muted)return;const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.value=freq;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(volume,t+.025);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+d+.02);}
 function fanfare(win){if(!audio||muted)return;const t=audio.currentTime;const notes=win?[392,494,587,784,988,784]:[196,262,294,392];notes.forEach((f,i)=>{tone(f,t+i*.13,.28);tone(f/2,t+i*.13,.22,'sine',.035);});}
 function confetti(){for(let i=0;i<64;i++){const e=document.createElement('i');e.className='festival-confetti';e.style.left=(Math.random()*100)+'vw';e.style.background=['#fbbf24','#60a5fa','#fb7185','#34d399'][i%4];e.style.setProperty('--dx',(Math.random()*200-100)+'px');e.style.animationDelay=(Math.random()*.4)+'s';document.body.append(e);setTimeout(()=>e.remove(),2600);}}
-function decorate(){const r=active(),inGame=S.page==='game'&&S.channel==='run'&&r;let b=document.getElementById('festivalBanner');if(!b){b=document.createElement('div');b.id='festivalBanner';document.getElementById('main').before(b);}b.hidden=false;b.replaceChildren();const title=document.createElement('span');title.textContent='🕎 Ханука — праздник света! · 🔒 41';b.append(title);if(inGame){const p=document.createElement('span');p.textContent='🕯️'.repeat(Math.min(8,Math.ceil((r.round+1)*8/11)))+' · '+(r.round+1)+'/11';b.append(p);}const button=document.createElement('button');button.textContent=muted?'🔇 מוזיקה כבויה':'🎵 מוזיקה';button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);
+function decorate(){const r=active(),inGame=S.page==='game'&&S.channel==='run'&&r;let b=document.getElementById('festivalBanner');if(!b){b=document.createElement('div');b.id='festivalBanner';document.getElementById('main').before(b);}b.hidden=false;b.replaceChildren();const title=document.createElement('span');title.textContent='🕎 Ханука — праздник света! · 🔒 41';b.append(title);if(inGame){const p=document.createElement('span');p.textContent='🕯️'.repeat(Math.min(8,Math.ceil((r.round+1)*8/r.questions.length)))+' · '+(r.round+1)+'/'+r.questions.length;b.append(p);}const button=document.createElement('button');button.textContent=muted?'🔇 מוזיקה כבויה':'🎵 מוזיקה';button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);
 const key=inGame?r.key+':'+r.round+':'+r.phase:'';if(key!==previous){const old=previous;previous=key;clearInterval(beat);beat=null;if(inGame){const stage=document.querySelector('.qstage');if(stage)stage.classList.add('festival-in');const result=/result|score|reveal|finish|summary|done/i.test(r.phase);if(result){confetti();fanfare(true);}else if(!['photo','review'].includes(r.phase)){fanfare(false);let n=0;beat=setInterval(()=>{if(audio&&!muted){const t=audio.currentTime;tone([110,110,147,165][n++%4],t,.22,'triangle',.065);tone(330,t+.12,.09,'sine',.025);}},420);}}}
 const names=document.getElementById('names');if(names){names.readOnly=true;names.setAttribute('aria-readonly','true');}
 }
@@ -108,4 +108,42 @@ const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;whil
 for(const e of document.querySelectorAll('[title],[placeholder],[aria-label],[alt]')){if(e.closest('#languageSwitcher'))continue;let m=attrs.get(e)||{};for(const a of ['title','placeholder','aria-label','alt']){if(!e.hasAttribute(a))continue;const val=e.getAttribute(a);let v=m[a];if(!v||v.last!==val)v={source:val,last:val};const next=translate(v.source);if(next!==val)e.setAttribute(a,next);v.last=next;m[a]=v;}attrs.set(e,m);}
 }
 let pending=false;new MutationObserver(()=>{if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;apply()});}}).observe(document.body,{childList:true,subtree:true,characterData:true});apply();
+})();
+
+;(()=>{
+const params=new URLSearchParams(location.search);if(params.has('room')||params.has('scan'))return;
+const tr=(h,r)=>document.documentElement.lang==='ru'?r:h;
+const originalHome=homePage;
+homePage=function(){return '<section class="eventHero"><div class="eventDonuts">'+[1,2,3].map(n=>donut(n)).join('')+'</div><h1>'+tr('תידון הסופגניות','Викторина пончиков')+'</h1><p>'+tr('חנוכה – חג האור!','Ханука — праздник света!')+'</p><button class="eventStart" id="eventStart">'+tr('מתחילים לשחק','Начать игру')+' ▶</button><small>41 · '+S.questions.length+' '+tr('שאלות','вопросов')+'</small></section>';};
+const saveQ=actions.saveQ;actions.saveQ=function(){localStorage.setItem('tidon-custom-questions-v1','1');return saveQ.apply(this,arguments);};
+const deleteQ=actions.deleteQ;actions.deleteQ=function(){localStorage.setItem('tidon-custom-questions-v1','1');return deleteQ.apply(this,arguments);};
+const css=document.createElement('style');css.textContent=`
+#top,#foot,#festivalBanner{display:none!important}
+#languageSwitcher{display:none!important}
+#sharedBar{display:none!important}
+body.eventSettings #sharedBar{display:flex!important}
+body>div:has(>input[type=range][aria-label]){display:none!important}
+#eventNav{display:flex;justify-content:center;gap:12px;padding:12px;flex-wrap:wrap;background:#19142e}
+#eventNav button,.eventStart{border:1px solid #ffffff44;border-radius:18px;background:#32234f;color:white;font-weight:800;padding:12px 24px;cursor:pointer}
+.eventHero{text-align:center;min-height:65vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:radial-gradient(ellipse at center,#52337d,#19142e 75%);border-radius:28px;padding:24px;color:white}
+.eventHero h1{font-size:clamp(36px,7vw,100px);margin:0;color:#ffe478}
+.eventHero p{font-size:clamp(22px,3vw,42px);margin:0}
+.eventDonuts{display:flex;justify-content:center;gap:12px;width:min(620px,90%)}.eventDonuts>*{width:30%;max-height:200px;object-fit:contain}
+.eventStart{font-size:clamp(24px,4vw,48px);background:linear-gradient(120deg,#fbbf24,#f97316);color:#25163b;padding:20px 50px;box-shadow:0 10px 40px #fbbf2444}
+.eventSettingsPanel{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:12px}
+.eventSettingsPanel button{padding:10px 18px;border-radius:12px}
+@media print{#eventNav,.eventSettingsPanel{display:none!important}}
+`;document.head.append(css);
+const nav=document.createElement('nav');nav.id='eventNav';document.body.prepend(nav);
+const settings=document.createElement('div');settings.className='eventSettingsPanel';settings.hidden=true;nav.after(settings);
+let ctx=null,timer=null,last='',sound=true;
+function unlock(){try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();}catch{}}
+function note(f,t,d=.2,v=.08,type='triangle'){if(!ctx||!sound)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+d+.03);}
+function cue(seq,step=.14){if(!ctx)return;let t=ctx.currentTime;seq.forEach((f,i)=>{note(f,t+i*step,.3);note(f/2,t+i*step,.22,.045,'sine');});}
+function music(){const r=active(),k=S.page==='game'&&r?r.key+':'+r.round+':'+r.phase:'';if(k===last)return;last=k;clearInterval(timer);if(!k||!ctx)return;if(r.phase==='count'){cue([196,294,392,587]);let i=0;timer=setInterval(()=>{const t=ctx.currentTime;note([110,130.81,146.83,98][i++%4],t,.22,.11,'triangle');note(440,t+.12,.08,.04,'square');},260);}else if(r.phase==='photo'||r.phase==='review'){cue([523,392,523],.18);}else if(r.phase==='final'){cue([262,330,392,523,659,784,1047],.19);}else{cue([392,494,587,784,659,988],.12);}}
+function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);}
+function paint(){nav.replaceChildren();button(nav,tr('עברית / Русский','Русский / עברית'),()=>{const l=document.documentElement.lang==='ru'?'he':'ru';document.querySelector('#languageSwitcher [data-lang="'+l+'"]')?.click();render();});button(nav,tr('שאלות','Вопросы'),()=>go(S.page==='questions'?'home':'questions'));button(nav,tr('הגדרות הפעלה','Настройки'),()=>{document.body.classList.toggle('eventSettings');settings.hidden=!document.body.classList.contains('eventSettings');settings.style.display=settings.hidden?'none':'flex';});settings.replaceChildren();button(settings,tr('מסך מלא','Полный экран'),()=>actions.full());button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();paint();});button(settings,tr('חזרה לפתיחה','На главную'),()=>go('home'));settings.style.display=settings.hidden?'none':'flex';const b=document.getElementById('eventStart');if(b)b.onclick=()=>{unlock();cue([262,392,523,659,784],.16);startReal(false);};music();}
+const oldRender=render;render=function(){const v=oldRender.apply(this,arguments);paint();return v;};
+document.addEventListener('pointerdown',unlock,{once:true});
+S.page='home';render();
 })();
