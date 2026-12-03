@@ -1,3 +1,5 @@
+// Recover saved event phases before the legacy renderer runs.
+if(typeof S!=='undefined'&&S.page==='game'&&S[S.channel]?.phase==='preview'){S.page='home';}
 'use strict';
 (()=>{
 const storage='tidon.shared.host.v1';let host=null,source=null,connected=false,latest=null,lastSent='',syncing=false,needSync=false,offlineCheck=0,creating=false,scanner=null,mode='host';
@@ -213,3 +215,5 @@ const style=document.createElement('style');style.textContent='.tidonAction,#mai
 function controls(){const b=document.getElementById('tidonBeginCount');if(b)b.onclick=()=>{const r=active();if(r?.phase!=='preview')return;r.phase='count';r.deadline=Date.now()+10000;save();render();};const start=document.getElementById('eventStart');if(start)start.textContent=tr('▶ התחלת משחק חדש','▶ Новая игра');const n=document.querySelector('#main [data-act="next"]');if(n)n.textContent=active()?.round+1===active()?.questions.length?tr('🏆 לבימת המנצחים','🏆 К победителям'):tr('▶ לשאלה הבאה','▶ Следующий вопрос');}
 const prev=render;render=function(){const v=prev.apply(this,arguments);controls();return v};controls();
 })();
+
+;(()=>{const card=document.getElementById('launchCard');if(card){card.hidden=true;card.style.display='none';}if(!new URLSearchParams(location.search).has('room')&&!new URLSearchParams(location.search).has('scan')&&!document.getElementById('eventStart')&&S.page==='home'){render();}})();
