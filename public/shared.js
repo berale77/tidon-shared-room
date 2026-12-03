@@ -82,13 +82,13 @@ function tone(freq,t,d=.16,type='triangle',volume=.045){if(!audio||muted)return;
 function fanfare(win){if(!audio||muted||active()?.phase==='count')return;const t=audio.currentTime;const notes=win?[392,494,587,784,988,784]:[196,262,294,392];notes.forEach((f,i)=>{tone(f,t+i*.13,.28);tone(f/2,t+i*.13,.22,'sine',.035);});}
 function confetti(){for(let i=0;i<64;i++){const e=document.createElement('i');e.className='festival-confetti';e.style.left=(Math.random()*100)+'vw';e.style.background=['#fbbf24','#60a5fa','#fb7185','#34d399'][i%4];e.style.setProperty('--dx',(Math.random()*200-100)+'px');e.style.animationDelay=(Math.random()*.4)+'s';document.body.append(e);setTimeout(()=>e.remove(),2600);}}
 function decorate(){const r=active(),inGame=S.page==='game'&&S.channel==='run'&&r;let b=document.getElementById('festivalBanner');if(!b){b=document.createElement('div');b.id='festivalBanner';document.getElementById('main').before(b);}b.hidden=false;b.replaceChildren();const title=document.createElement('span');title.textContent='🕎 Ханука — праздник света! · 🔒 41';b.append(title);if(inGame){const p=document.createElement('span');p.textContent='🕯️'.repeat(Math.min(8,Math.ceil((r.round+1)*8/r.questions.length)))+' · '+(r.round+1)+'/'+r.questions.length;b.append(p);}const button=document.createElement('button');button.textContent=muted?'🔇 מוזיקה כבויה':'🎵 מוזיקה';button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);
-const key=inGame?r.key+':'+r.round+':'+r.phase:'';if(key!==previous){const old=previous;previous=key;clearInterval(beat);beat=null;if(inGame){const stage=document.querySelector('.qstage');if(stage)stage.classList.add('festival-in');const result=/result|score|reveal|finish|summary|done/i.test(r.phase);if(result){confetti();fanfare(true);}else if(!['photo','review'].includes(r.phase)){fanfare(false);let n=0;beat=setInterval(()=>{if(audio&&!muted){const t=audio.currentTime;tone([110,110,147,165][n++%4],t,.22,'triangle',.065);tone(330,t+.12,.09,'sine',.025);}},420);}}}
+const key=inGame?r.key+':'+r.round+':'+r.phase:'';if(key!==previous){const old=previous;previous=key;clearInterval(beat);beat=null;if(inGame){const stage=document.querySelector('.qstage');if(stage)stage.classList.add('festival-in');const result=/result|score|reveal|finish|summary|done/i.test(r.phase);if(result){confetti();}}}
 const names=document.getElementById('names');if(names){names.readOnly=true;names.setAttribute('aria-readonly','true');}
 }
 function unlock(){try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch{}}
-document.addEventListener('pointerdown',()=>{unlock();last='';music();},{once:true});
+// Audio is managed by the event soundtrack below.
 render=function(){lock();const v=priorRender.apply(this,arguments);decorate();return v;};
-const confirmAction=actions.confirm;if(typeof confirmAction==='function')actions.confirm=function(){const v=confirmAction.apply(this,arguments);confetti();fanfare(true);return v;};
+const confirmAction=actions.confirm;if(typeof confirmAction==='function')actions.confirm=function(){const v=confirmAction.apply(this,arguments);confetti();return v;};
 save();render();
 })();
 
