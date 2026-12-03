@@ -86,7 +86,7 @@ const key=inGame?r.key+':'+r.round+':'+r.phase:'';if(key!==previous){const old=p
 const names=document.getElementById('names');if(names){names.readOnly=true;names.setAttribute('aria-readonly','true');}
 }
 function unlock(){try{if(!audio)audio=new (window.AudioContext||window.webkitAudioContext)();audio.resume();}catch{}}
-document.addEventListener('pointerdown',unlock,{once:true});
+document.addEventListener('pointerdown',()=>{unlock();last='';music();},{once:true});
 render=function(){lock();const v=priorRender.apply(this,arguments);decorate();return v;};
 const confirmAction=actions.confirm;if(typeof confirmAction==='function')actions.confirm=function(){const v=confirmAction.apply(this,arguments);confetti();fanfare(true);return v;};
 save();render();
@@ -140,9 +140,24 @@ let ctx=null,timer=null,last='',sound=true;
 function unlock(){try{ctx??=new (window.AudioContext||window.webkitAudioContext)();ctx.resume();}catch{}}
 function note(f,t,d=.2,v=.08,type='triangle'){if(!ctx||!sound)return;const o=ctx.createOscillator(),g=ctx.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(v,t+.015);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g);g.connect(ctx.destination);o.start(t);o.stop(t+d+.03);}
 function cue(seq,step=.14){if(!ctx)return;let t=ctx.currentTime;seq.forEach((f,i)=>{note(f,t+i*step,.3);note(f/2,t+i*step,.22,.045,'sine');});}
-function music(){const r=active(),k=S.page==='game'&&r?r.key+':'+r.round+':'+r.phase:'';if(k===last)return;last=k;clearInterval(timer);if(!k||!ctx)return;if(r.phase==='count'){cue([196,294,392,587]);let i=0;timer=setInterval(()=>{const t=ctx.currentTime;note([110,130.81,146.83,98][i++%4],t,.22,.11,'triangle');note(440,t+.12,.08,.04,'square');},260);}else if(r.phase==='photo'||r.phase==='review'){cue([523,392,523],.18);}else if(r.phase==='final'){cue([262,330,392,523,659,784,1047],.19);}else{cue([392,494,587,784,659,988],.12);}}
+
+// Replace the old embedded repeating soundtrack, not just its visible controls.
+const nativePlay=HTMLMediaElement.prototype.play;
+HTMLMediaElement.prototype.play=function(){if(this instanceof HTMLAudioElement&&this.loop&&this.src.startsWith('data:audio/')){this.pause();return Promise.resolve();}return nativePlay.apply(this,arguments);};
+const themes=[
+{bpm:132,ch:[0,5,7,0],mel:[0,4,7,12,7,9,7,4],mode:0},
+{bpm:150,ch:[0,3,5,7],mel:[0,7,3,10,5,12,7,14],mode:1},
+{bpm:112,ch:[0,8,3,10],mel:[0,3,7,10,12,10,7,3],mode:1},
+{bpm:144,ch:[0,7,9,5],mel:[12,7,9,4,7,2,4,0],mode:0},
+{bpm:124,ch:[0,5,3,7],mel:[0,1,4,5,7,8,7,4],mode:1},
+{bpm:160,ch:[0,5,7,5],mel:[7,7,12,9,7,4,5,2],mode:0}];
+const hz=n=>130.8128*Math.pow(2,n/12);
+function drum(t,kind){if(!ctx||!sound||S.mute)return;const g=ctx.createGain();g.connect(ctx.destination);if(kind===0){const o=ctx.createOscillator();o.frequency.setValueAtTime(125,t);o.frequency.exponentialRampToValueAtTime(42,t+.16);g.gain.setValueAtTime(.23,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g);o.start(t);o.stop(t+.21);}else{const d=kind===1?.13:.045,buf=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*d),ctx.sampleRate),v=buf.getChannelData(0);for(let i=0;i<v.length;i++)v[i]=Math.random()*2-1;const n=ctx.createBufferSource(),f=ctx.createBiquadFilter();n.buffer=buf;f.type='highpass';f.frequency.value=kind===1?1100:6500;g.gain.setValueAtTime(kind===1?.11:.055,t);g.gain.exponentialRampToValueAtTime(.001,t+d);n.connect(f);f.connect(g);n.start(t);}}
+function music(){const r=active(),phase=S.page==='game'&&r?r.phase:'home',k=phase+':'+(r?.key||'')+':'+(r?.round||0);if(k===last)return;last=k;clearInterval(timer);if(!ctx||!sound||S.mute)return;let step=0;const theme=themes[(r?.round||0)%themes.length],bpm=phase==='final'?142:phase==='score'?138:phase==='home'?116:theme.bpm,dt=60/bpm/2;
+function beat(){if(!sound||S.mute||document.hidden||ctx.state!=='running')return;const t=ctx.currentTime+.025,i=step++,bar=Math.floor(i/8),root=theme.ch[bar%4],major=theme.mode?3:4;const victory=phase==='score'||phase==='final';const scan=phase==='photo'||phase==='review'||phase==='scan';if(i%4===0)drum(t,0);if(i%4===2)drum(t,1);drum(t,2);if(i%2===0)note(hz(root-12+(i%8===6?7:0)),t,dt*1.6,.12,'triangle');if(i%4===0){for(const x of [0,major,7])note(hz(root+x),t,dt*3.4,.035,'sawtooth');}if(!scan||i%2===0){const m=victory?[0,4,7,12,16,12,7,9]:theme.mel;const f=hz(12+root+m[i%8]);note(f,t,dt*.85,.075,'triangle');note(f*2,t,dt*.6,.018,'sine');}if(phase==='count'&&r.deadline-Date.now()<3000&&i%2===0)note(hz(36+i%8),t,.08,.05,'square');}
+beat();timer=setInterval(beat,dt*1000);}
 function button(parent,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;parent.append(b);}
-function paint(){nav.replaceChildren();button(nav,tr('עברית / Русский','Русский / עברית'),()=>{const l=document.documentElement.lang==='ru'?'he':'ru';document.querySelector('#languageSwitcher [data-lang="'+l+'"]')?.click();render();});button(nav,tr('שאלות','Вопросы'),()=>go(S.page==='questions'?'home':'questions'));button(nav,tr('הגדרות הפעלה','Настройки'),()=>{document.body.classList.toggle('eventSettings');settings.hidden=!document.body.classList.contains('eventSettings');settings.style.display=settings.hidden?'none':'flex';});settings.replaceChildren();button(settings,tr('מסך מלא','Полный экран'),()=>actions.full());button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();paint();});button(settings,tr('חזרה לפתיחה','На главную'),()=>go('home'));settings.style.display=settings.hidden?'none':'flex';const b=document.getElementById('eventStart');if(b)b.onclick=()=>{unlock();cue([262,392,523,659,784],.16);startReal(false);};music();}
+function paint(){nav.replaceChildren();button(nav,tr('עברית / Русский','Русский / עברית'),()=>{const l=document.documentElement.lang==='ru'?'he':'ru';document.querySelector('#languageSwitcher [data-lang="'+l+'"]')?.click();render();});button(nav,tr('שאלות','Вопросы'),()=>go(S.page==='questions'?'home':'questions'));button(nav,tr('הגדרות הפעלה','Настройки'),()=>{document.body.classList.toggle('eventSettings');settings.hidden=!document.body.classList.contains('eventSettings');settings.style.display=settings.hidden?'none':'flex';});settings.replaceChildren();button(settings,tr('מסך מלא','Полный экран'),()=>actions.full());button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});button(settings,tr('חזרה לפתיחה','На главную'),()=>go('home'));settings.style.display=settings.hidden?'none':'flex';const b=document.getElementById('eventStart');if(b)b.onclick=()=>{unlock();cue([262,392,523,659,784],.16);startReal(false);};music();}
 const oldRender=render;render=function(){const v=oldRender.apply(this,arguments);paint();return v;};
 document.addEventListener('pointerdown',unlock,{once:true});
 S.page='home';render();
