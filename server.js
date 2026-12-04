@@ -30,7 +30,7 @@ function cardsPdf(){
  const col=i%3,row=Math.floor(i/3),x=11+col*192,y=841.89-12-(row+1)*272;
  const size=184,mod=size/37,ox=x+4+4*mod,oy=y+47+4*mod;
  const color=['0.13 0.39 0.85','0.07 0.52 0.23','0.83 0.15 0.23'][c.n-1];
- stream+=`${color} RG 1.5 w ${x} ${fmt(y)} 190 270 re S\n0 0 0 rg\n`;
+ stream+=`${color} RG 1.5 w ${x} ${fmt(y)} 190 270 re S\n${color} rg ${fmt(x+1)} ${fmt(y+236)} 188 33 re f\n0 0 0 rg\n`;
  for(let r=0;r<29;r++){for(let j=0;j<29;){if(c.m[r*29+j]!=='1'){j++;continue;}let k=j+1;while(k<29&&c.m[r*29+k]==='1')k++;stream+=`${fmt(ox+j*mod)} ${fmt(oy+(28-r)*mod)} ${fmt((k-j)*mod)} ${fmt(mod)} re\n`;j=k;}}
  stream+=`f\n${color} rg BT /F1 23 Tf ${x+48} ${fmt(y+18)} Td (${c.label} / ${c.n}) Tj ET\n`;
  });
