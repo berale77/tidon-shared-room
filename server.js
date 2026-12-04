@@ -12,9 +12,43 @@ function broadcast(r){for(const c of r.clients)send(c,'state',view(r,c.host));}
 function expire(r){rooms.delete(r.code);for(const c of r.clients){send(c,'expired',{});c.res.end();}r.clients.clear();}
 function rate(req,key,max,windowMs){const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').pop().trim();const k=key+':'+ip;let x=limits.get(k);if(!x||x.until<Date.now())limits.set(k,x={n:0,until:Date.now()+windowMs});return ++x.n<=max;}
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>16000)throw Error('large');}return JSON.parse(s||'{}');}
+
+let lockedPrintPdf;
+function cardsPdf(){
+ if(lockedPrintPdf)return lockedPrintPdf;
+ const html=fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8');
+ const qr=JSON.parse(html.match(/(?:const|let|var) donutQR\s*=\s*(\[[^\n]*?\]);/)[1]);
+ const people=JSON.parse(html.match(/const LOCKED_PEOPLE=(\[[^\n]*?\]);/)[1]);
+ const cards=people.flatMap(p=>[1,2,3].map(n=>({label:p.name,n,m:qr[p.id*3+n-1]})));
+ if(cards.length!==123||cards.some(c=>!/^[01]{841}$/.test(c.m)||!/^\d+$/.test(c.label)))throw Error('Invalid locked deck');
+ lockedPrintPdf=Buffer.from((function buildPDF(cards){
+ const objects=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
+ const kids=[],fmt=n=>Number(n.toFixed(3)).toString();
+ for(let offset=0;offset<cards.length;offset+=9){
+ let stream='1 1 1 rg 0 0 595.276 841.89 re f\n';
+ cards.slice(offset,offset+9).forEach((c,i)=>{
+ const col=i%3,row=Math.floor(i/3),x=11+col*192,y=841.89-12-(row+1)*272;
+ const size=184,mod=size/37,ox=x+4+4*mod,oy=y+47+4*mod;
+ const color=['0.13 0.39 0.85','0.07 0.52 0.23','0.83 0.15 0.23'][c.n-1];
+ stream+=`${color} RG 1.5 w ${x} ${fmt(y)} 190 270 re S\n0 0 0 rg\n`;
+ for(let r=0;r<29;r++){for(let j=0;j<29;){if(c.m[r*29+j]!=='1'){j++;continue;}let k=j+1;while(k<29&&c.m[r*29+k]==='1')k++;stream+=`${fmt(ox+j*mod)} ${fmt(oy+(28-r)*mod)} ${fmt((k-j)*mod)} ${fmt(mod)} re\n`;j=k;}}
+ stream+=`f\n${color} rg BT /F1 23 Tf ${x+48} ${fmt(y+18)} Td (${c.label} / ${c.n}) Tj ET\n`;
+ });
+ const page=objects.length,cont=page+1;kids.push(page+' 0 R');
+ objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents ${cont} 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
+ }
+ objects[2]=`<< /Type /Pages /Count ${kids.length} /Kids [${kids.join(' ')}] >>`;
+ let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=`${i} 0 obj\n${objects[i]}\nendobj\n`;}
+ const xref=pdf.length;pdf+=`xref\n0 ${objects.length}\n0000000000 65535 f \n`+offsets.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+ return pdf;
+})(cards),'ascii');
+ return lockedPrintPdf;
+}
+
 const server=http.createServer(async(req,res)=>{try{
  const u=new URL(req.url,'http://localhost');const p=u.pathname;
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(self), microphone=()');
+ if(req.method==='GET'&&p==='/cards.pdf'){const data=cardsPdf();res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':u.searchParams.has('download')?'attachment; filename="tidon-cards.pdf"':'inline; filename="tidon-cards.pdf"','Content-Length':data.length,'Cache-Control':'no-store'});return res.end(data);}
  if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(fs.readFileSync(path.join(__dirname,'public',f)));}
  if(p==='/health')return json(res,200,{ok:true});
  if(p==='/api/rooms'&&req.method==='POST'){
