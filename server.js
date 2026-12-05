@@ -53,11 +53,7 @@ function cardsPdf(large=false){
 function hanukkahPlayer(fallback){
  const params=new URLSearchParams(location.search);
  if(params.has('room')||params.has('scan'))return;
- const songs=[
- {name:'סביבון – S’vivon',url:'https://upload.wikimedia.org/wikipedia/commons/c/c7/S%27vivon_-_Singing_Sergeants_-_United_States_Air_Force_Band.mp3',credit:'Singing Sergeants · U.S. Air Force Band',source:'https://commons.wikimedia.org/wiki/File:S%27vivon_-_Singing_Sergeants_-_United_States_Air_Force_Band.mp3'},
- {name:'ימי החנוכה – כלי הקשה',url:'https://upload.wikimedia.org/wikipedia/commons/6/69/%22Hanukkah%2C_Oh_Hanukkah%22_played_on_xylophone_and_marimba_by_the_U.S._Pacific_Fleet_Band_%28December_2020%29.webm',credit:'David Irving · U.S. Pacific Fleet Band',source:'https://commons.wikimedia.org/wiki/File:%22Hanukkah,_Oh_Hanukkah%22_played_on_xylophone_and_marimba_by_the_U.S._Pacific_Fleet_Band_(December_2020).webm'},
- {name:'שיר הסביבון – The Dreidel Song',url:'https://upload.wikimedia.org/wikipedia/commons/1/16/The_Dreidel_Song_-_Singing_Sergeants_-_United_States_Air_Force_Band.mp3',credit:'Singing Sergeants · U.S. Air Force Band',source:'https://commons.wikimedia.org/wiki/File:The_Dreidel_Song_-_Singing_Sergeants_-_United_States_Air_Force_Band.mp3'}
- ];
+ const songs=[{"name":"מחרוזת דאנס חנוכה – מענדל דייטש","url":"https://chabad.info/wp-content/uploads/2020/12/02-12-2020-12-28-54-%D7%9E%D7%A2%D7%A0%D7%93%D7%9C-%D7%93%D7%99%D7%99%D7%98%D7%A9-%D7%9E%D7%97%D7%A8%D7%95%D7%96%D7%AA-%D7%93%D7%90%D7%A0%D7%A1-%D7%97%D7%A0%D7%95%D7%9B%D7%94.mp3","credit":"מענדל דייטש · לשימוש בתי חב״ד ושלוחים","source":"https://chabad.info/musicnews/637258/"},{"name":"מחרוזת חנוכה חסידית – ישראליק בש וזבולון נתנוב (טעימה)","url":"https://chabad.info/wp-content/uploads/2020/12/16-12-2020-11-25-28-%D7%97%D7%91%D7%93.mp3","credit":"ישראליק בש וזבולון נתנוב · מחרוזת לבתי חב״ד","source":"https://chabad.info/musicnews/640980/"}];
  let list=songs.slice(),idx=0,started=false,enabled=true,failed=0,loading=false,localUrls=[],generation=0,pending=false,volume=65;
  try{enabled=localStorage.getItem('tidonMusicEnabled')!=='0';const stored=localStorage.getItem('tidonMusicVolume');if(stored!==null&&Number.isFinite(+stored))volume=Math.max(0,Math.min(100,+stored));}catch{}
  const a=new Audio();a.preload='none';a.volume=0;
@@ -68,7 +64,7 @@ function hanukkahPlayer(fallback){
  const q=id=>box.querySelector('#'+id),toggle=q('tidonMusicToggle'),next=q('tidonMusicNext'),range=q('tidonMusicVolume'),name=q('tidonMusicName'),credit=q('tidonMusicCredit'),status=q('tidonMusicStatus'),input=box.querySelector('input[type=file]'),reset=q('tidonMusicReset');
  range.value=String(volume);
  function remember(){try{localStorage.setItem('tidonMusicEnabled',enabled?'1':'0');localStorage.setItem('tidonMusicVolume',String(volume));}catch{}}
- function show(){toggle.textContent=enabled?'♫ מוזיקה פעילה':'♫ מוזיקה כבויה';toggle.setAttribute('aria-pressed',String(enabled));const s=list[idx];name.textContent=s.name;credit.hidden=!s.source;if(s.source){credit.href=s.source;credit.title=s.credit+' — Public domain';}else credit.removeAttribute('href');reset.hidden=list===songs||!localUrls.length;next.disabled=list.length<2;}
+ function show(){toggle.textContent=enabled?'♫ מוזיקה פעילה':'♫ מוזיקה כבויה';toggle.setAttribute('aria-pressed',String(enabled));const s=list[idx];name.textContent=s.name;credit.hidden=!s.source;if(s.source){credit.href=s.source;credit.title=s.credit;}else credit.removeAttribute('href');reset.hidden=list===songs||!localUrls.length;next.disabled=list.length<2;}
  function scanner(){const el=document.getElementById('scanner');return !!el&&!el.hidden;}
  function shouldPlay(){let muted=false;try{muted=!!S.mute;}catch{}return enabled&&started&&!document.hidden&&!scanner()&&!muted;}
  function sync(gesture=false){
@@ -82,10 +78,10 @@ function hanukkahPlayer(fallback){
  }
  function play(){if(!shouldPlay()||pending)return;const g=generation;pending=true;const promise=a.play();if(promise)promise.then(()=>{if(g!==generation)return;pending=false;status.textContent='';if(!shouldPlay())a.pause();}).catch(e=>{if(g!==generation)return;pending=false;if(e.name==='NotAllowedError'){status.textContent='לחצו להפעלת המוזיקה';}else if(e.name!=='AbortError')advance(true);});else pending=false;}
  function load(){generation++;pending=false;a.pause();loading=true;a.src=list[idx].url;a.loop=list.length===1;show();if(shouldPlay())play();}
- function advance(error=false){if(error){failed++;if(failed>=list.length){if(list[0].url===fallback){status.textContent='לא ניתן להפעיל מוזיקה';return;}list=[{name:'מוזיקת המשחק (גיבוי)',url:fallback}];idx=0;failed=0;load();status.textContent='שירי הרשת לא נטענו — הופעל גיבוי';return;}}else failed=0;idx=(idx+1)%list.length;load();}
+ function advance(error=false){if(error){failed++;if(failed>=list.length){a.pause();enabled=false;show();status.textContent='המחרוזות לא נטענו. ניתן לבחור קובץ MP3 או לנסות שוב.';return;}}else failed=0;idx=(idx+1)%list.length;load();}
  a.addEventListener('ended',()=>advance());a.addEventListener('error',()=>{if(!loading||pending)return;advance(true);});
- toggle.addEventListener('click',()=>{enabled=!enabled;started=true;remember();show();sync(true);});
- next.addEventListener('click',()=>{started=true;enabled=true;remember();advance();sync(true);});
+ toggle.addEventListener('click',()=>{enabled=!enabled;started=true;if(enabled&&failed>=list.length){failed=0;loading=false;}remember();show();sync(true);});
+ next.addEventListener('click',()=>{started=true;enabled=true;failed=0;remember();advance();sync(true);});
  range.addEventListener('input',()=>{volume=+range.value;remember();started=true;sync(true);});
  q('tidonMusicFiles').addEventListener('click',()=>input.click());
  function release(){for(const u of localUrls)URL.revokeObjectURL(u);localUrls=[];}
