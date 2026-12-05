@@ -53,53 +53,76 @@ function cardsPdf(large=false){
 function hanukkahPlayer(){
  const params=new URLSearchParams(location.search);
  if(params.has('room')||params.has('scan'))return;
- const songs=[{"name":"מחרוזת דאנס חנוכה – מענדל דייטש","url":"/music/hanukkah-1.mp3","credit":"מענדל דייטש · לשימוש בתי חב״ד ושלוחים","source":"https://chabad.info/musicnews/637258/","direct":"https://chabad.info/wp-content/uploads/2020/12/02-12-2020-12-28-54-%D7%9E%D7%A2%D7%A0%D7%93%D7%9C-%D7%93%D7%99%D7%99%D7%98%D7%A9-%D7%9E%D7%97%D7%A8%D7%95%D7%96%D7%AA-%D7%93%D7%90%D7%A0%D7%A1-%D7%97%D7%A0%D7%95%D7%9B%D7%94.mp3"},{"name":"מחרוזת חנוכה חסידית – ישראליק בש וזבולון נתנוב (טעימה)","url":"/music/hanukkah-2.mp3","credit":"ישראליק בש וזבולון נתנוב · מחרוזת לבתי חב״ד","source":"https://chabad.info/musicnews/640980/","direct":"https://chabad.info/wp-content/uploads/2020/12/16-12-2020-11-25-28-%D7%97%D7%91%D7%93.mp3"}];
- let list=songs.slice(),idx=0,started=false,enabled=true,failed=0,loading=false,localUrls=[],generation=0,pending=false,volume=65;
- try{enabled=localStorage.getItem('tidonMusicEnabled')!=='0';const stored=localStorage.getItem('tidonMusicVolume');if(stored!==null&&Number.isFinite(+stored))volume=Math.max(0,Math.min(100,+stored));}catch{}
- const a=new Audio();a.preload='auto';a.volume=.4;let retryTimer=0,attempt=0,direct=false,lastError=-1;
- const box=document.createElement('aside');box.id='hanukkahMusic';box.dir='rtl';box.setAttribute('aria-label','מוזיקת חנוכה');
- box.innerHTML='<div class="tidonMusicRow"><button type="button" id="tidonMusicToggle"></button><button type="button" id="tidonMusicNext" aria-label="שיר הבא" title="שיר הבא">⏭</button><input id="tidonMusicVolume" type="range" min="0" max="100" aria-label="עוצמת מוזיקת הרקע"><button type="button" id="tidonMusicFiles" title="בחר קובצי שמע מהמחשב">＋ MP3</button></div><div class="tidonMusicRow"><span id="tidonMusicName"></span><a id="tidonMusicCredit" target="_blank" rel="noopener noreferrer">מקור</a><button type="button" id="tidonMusicReset" hidden>שירי חנוכה</button></div><input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" multiple hidden><div id="tidonMusicStatus" role="status" aria-live="polite"></div>';
- const style=document.createElement('style');style.textContent='#hanukkahMusic{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:12px;z-index:90;max-width:calc(100vw - 24px);background:#30213f;color:#fff;border:1px solid #ffffff55;padding:8px 12px;border-radius:16px;box-shadow:0 4px 20px #0005;font-size:12px}#hanukkahMusic[hidden],#hanukkahMusic [hidden]{display:none!important}.tidonMusicRow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.tidonMusicRow button{background:#493653;border-radius:8px;padding:5px 8px;color:white;min-height:32px}.tidonMusicRow a{color:#fce68a}#tidonMusicName{max-width:225px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tidonMusicStatus{font-size:11px;color:#ddd}#tidonMusicVolume{width:62px;accent-color:#ffe16b}@media print{#hanukkahMusic{display:none!important}}';
- document.head.append(style);document.body.append(box);
- const q=id=>box.querySelector('#'+id),toggle=q('tidonMusicToggle'),next=q('tidonMusicNext'),range=q('tidonMusicVolume'),name=q('tidonMusicName'),credit=q('tidonMusicCredit'),status=q('tidonMusicStatus'),input=box.querySelector('input[type=file]'),reset=q('tidonMusicReset');
- range.value=String(volume);
- function remember(){try{localStorage.setItem('tidonMusicEnabled',enabled?'1':'0');localStorage.setItem('tidonMusicVolume',String(volume));}catch{}}
- function show(){toggle.textContent=enabled&&started?'♫ מוזיקה פעילה':'▶ הפעל מוזיקה';toggle.setAttribute('aria-pressed',String(enabled));const s=list[idx];name.textContent=s.name;credit.hidden=!s.source;if(s.source){credit.href=s.source;credit.title=s.credit;}else credit.removeAttribute('href');reset.hidden=list===songs||!localUrls.length;next.disabled=list.length<2;}
- function scanner(){const el=document.getElementById('scanner');return !!el&&!el.hidden;}
- function shouldPlay(){return enabled&&started&&!document.hidden&&!scanner();}
- function sync(gesture=false){
-  box.hidden=scanner();
-  let phase='';try{phase=S.page==='game'?(active()?.phase||''):'';}catch{}
-  const target=volume/100*(phase==='count'?.16:phase==='photo'||phase==='scan'||phase==='review'?.35:.62);
-  a.volume=gesture?target:Math.max(0,Math.min(1,a.volume+(target-a.volume)*.45));
-  if(!shouldPlay()){if(!a.paused)a.pause();return;}
-  if(!loading){load();return;}
-  if(a.paused&&!pending&&!retryTimer&&gesture){if(a.error){load();}else play();}
+ // Original dance arrangement of the traditional, public-domain Maoz Tzur melody.
+ function makeWav(){
+  const sr=22050,beat=60/144;
+  const phrases=[
+   [[53,1],[48,1],[53,1],[58,1],[57,1],[55,1],[53,1],[60,1],[62,1],[55,1],[58,1],[57,1],[55,1],[53,3]],
+   [[53,1],[48,1],[53,1],[58,1],[57,1],[55,1],[53,1],[60,1],[62,1],[55,1],[58,1],[57,1],[55,1],[53,3]],
+   [[60,1],[60,1],[62,1],[64,1],[65,1],[60,1],[65,1],[64,1],[62,1],[60,1],[60,1],[58,1],[57,1],[58,1],[55,2]],
+   [[57,1],[58,1],[60,1],[55,1],[57,1],[58,1],[57,1],[55,1],[53,1],[58,1],[57,1],[55,1],[53,1],[57,.5],[55,.5],[53,1],[53,1]]
+  ];
+  const bars=[53,53,60,53,53,53,60,53,53,53,58,60,53,58,60,53];
+  const count=Math.round(64*beat*sr),mix=new Float32Array(count),tau=2*Math.PI;
+  const hz=n=>440*Math.pow(2,(n-69)/12);
+  function tone(at,d,n,v,kind){
+   const start=Math.round(at*beat*sr),len=Math.min(count-start,Math.round(d*beat*sr)),freq=hz(n);
+   for(let i=0;i<len;i++){const t=i/sr,p=t*freq*tau,env=Math.min(1,i/130,(len-i)/350)*Math.exp(-t*(kind===1?4:1.9));let w=kind===1?Math.sin(p)+.12*Math.sin(2*p):Math.sin(p+.13*Math.sin(p*2))+.28*Math.sin(2*p)+.13*Math.sin(3*p);mix[start+i]+=w*env*v;}
+  }
+  let pos=0;for(const phrase of phrases)for(const [n,d] of phrase){tone(pos,d*.88,n+12,.13,0);tone(pos,d*.8,n+24,.037,0);pos+=d;}
+  let seed=3187;
+  function noise(){seed=(Math.imul(seed,1664525)+1013904223)|0;return seed/2147483648;}
+  function drum(at,kind){const start=Math.round(at*beat*sr),len=Math.min(count-start,Math.round((kind===0?.19:kind===1?.12:.045)*sr));let prev=0;for(let i=0;i<len;i++){const t=i/sr,n=noise(),w=kind===0?Math.sin(tau*(44*t+4.5*(1-Math.exp(-t*24)))):n-prev;prev=n;mix[start+i]+=w*Math.exp(-t*(kind===0?21:kind===1?32:75))*(kind===0?.23:kind===1?.07:.025);}}
+  for(let b=0;b<64;b++){const root=bars[Math.floor(b/4)];tone(b,.77,root-24+(b%4===2?7:0),.15,1);drum(b,0);if(b%2===1)drum(b,1);drum(b+.5,2);drum(b,2);for(const n of [root,root+4,root+7])tone(b+.5,.43,n,.038,0);}
+  const bytes=new ArrayBuffer(44+count*2),v=new DataView(bytes);const tag=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));};
+  tag(0,'RIFF');v.setUint32(4,36+count*2,true);tag(8,'WAVE');tag(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,count*2,true);
+  for(let i=0;i<count;i++){const env=Math.min(1,i/250,(count-i)/300);v.setInt16(44+2*i,Math.round(Math.max(-1,Math.min(1,mix[i]*env))*32767),true);}
+  return bytes;
  }
- function clearRetry(){if(retryTimer){clearTimeout(retryTimer);retryTimer=0;}}
- function play(){if(!shouldPlay()||pending||retryTimer)return;const g=generation;pending=true;let promise;try{promise=a.play();}catch(e){pending=false;onFailure(g,e);return;}Promise.resolve(promise).then(()=>{if(g!==generation)return;pending=false;failed=0;attempt=0;lastError=-1;status.textContent='';if(!shouldPlay())a.pause();}).catch(e=>{if(g!==generation)return;pending=false;if(e.name==='NotAllowedError'){status.textContent='לחצו על הפעל מוזיקה';return;}if(e.name!=='AbortError')onFailure(g,e);});}
- function load(useDirect=false){clearRetry();generation++;pending=false;a.pause();loading=true;direct=useDirect;const track=list[idx];a.src=useDirect&&track.direct?track.direct:track.url;a.loop=list.length===1;show();status.textContent='טוען מוזיקה…';if(shouldPlay())play();}
- function onFailure(g){if(g!==generation||retryTimer)return;if(lastError===g)return;lastError=g;pending=false;const track=list[idx];if(!direct&&track.direct){load(true);return;}failed++;if(failed<list.length){idx=(idx+1)%list.length;load();return;}failed=0;attempt++;status.textContent='מנסה לחדש את המוזיקה… אפשר גם לבחור MP3';retryTimer=setTimeout(()=>{retryTimer=0;if(shouldPlay()){idx=0;load();}},Math.min(15000,3000*attempt));}
- function advance(){clearRetry();failed=attempt=0;idx=(idx+1)%list.length;load();}
- a.addEventListener('ended',advance);
- a.addEventListener('error',()=>{if(loading&&!pending&&shouldPlay())onFailure(generation);});
- a.addEventListener('playing',()=>{status.textContent='';attempt=failed=0;});
- a.addEventListener('waiting',()=>{if(shouldPlay())status.textContent='טוען מוזיקה…';});
- toggle.addEventListener('click',()=>{if(enabled&&started&&!a.paused&&!retryTimer){enabled=false;clearRetry();a.pause();}else{enabled=started=true;failed=attempt=lastError=-1;clearRetry();if(!loading||a.error)load();else play();}remember();show();sync(true);});
- next.addEventListener('click',()=>{started=true;enabled=true;failed=attempt=lastError=-1;remember();advance();sync(true);});
- range.addEventListener('input',()=>{volume=+range.value;remember();started=true;sync(true);});
- q('tidonMusicFiles').addEventListener('click',()=>input.click());
- function release(){for(const u of localUrls)URL.revokeObjectURL(u);localUrls=[];}
- input.addEventListener('change',()=>{const files=[...input.files];if(!files.length)return;a.pause();release();list=files.map(file=>{const url=URL.createObjectURL(file);localUrls.push(url);return{name:file.name,url};});idx=0;failed=0;enabled=started=true;remember();load();sync(true);});
- reset.addEventListener('click',()=>{a.pause();release();list=songs.slice();idx=0;failed=0;enabled=started=true;remember();load();sync(true);});
- document.addEventListener('click',e=>{if(!box.contains(e.target)&&!scanner()){if(!started){started=true;show();}sync(true);}},{passive:true});
- document.addEventListener('visibilitychange',()=>{sync(true);});
- window.addEventListener('pagehide',()=>a.pause());
- let wasAllowed=false;setInterval(()=>{const allowed=shouldPlay();sync(allowed&&!wasAllowed);wasAllowed=allowed;},250);
- show();sync();
+ const builtIn={name:'מעוז צור – דאנס אינסטרומנטלי מובנה',url:null};
+ const songs=[builtIn,{name:'מחרוזת חנוכה – מענדל דייטש',url:'/music/hanukkah-1.mp3',source:'https://chabad.info/musicnews/637258/'},{name:'מחרוזת חסידית – ישראליק בש וזבולון נתנוב',url:'/music/hanukkah-2.mp3',source:'https://chabad.info/musicnews/640980/'}];
+ let list=songs.slice(),idx=0,on=false,touched=false,version=0,timeout=0,localUrls=[],vol=75;
+ try{const x=localStorage.getItem('tidonMusicVolumeV2');if(x!==null&&Number.isFinite(+x))vol=Math.max(0,Math.min(100,+x));}catch{}
+ const a=document.createElement('audio');a.preload='auto';a.loop=true;a.playsInline=true;a.setAttribute('playsinline','');
+ const box=document.createElement('aside');box.id='hanukkahMusic';box.dir='rtl';
+ box.innerHTML='<div class="tidonMusicRow"><button type="button" id="tidonMusicToggle">▶ הפעל מוזיקה</button><input id="tidonMusicVolume" type="range" min="0" max="100" aria-label="עוצמת מוזיקה"><button type="button" id="tidonMusicNext" title="שיר הבא">⏭</button><button type="button" id="tidonMusicFiles">＋ MP3</button></div><div class="tidonMusicRow"><select id="tidonMusicChoice" aria-label="בחירת מוזיקה"></select><a id="tidonMusicCredit" target="_blank" rel="noopener noreferrer" hidden>מקור</a></div><input type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg" multiple hidden><div id="tidonMusicStatus" role="status">לחיצה אחת להפעלה</div>';
+ const style=document.createElement('style');style.textContent='#hanukkahMusic{position:fixed;bottom:max(12px,env(safe-area-inset-bottom));left:12px;z-index:90;max-width:calc(100vw - 24px);background:#30213f;color:white;border:1px solid #ffffff55;padding:9px 12px;border-radius:16px;box-shadow:0 4px 20px #0005;font-size:12px}#hanukkahMusic[hidden],#hanukkahMusic [hidden]{display:none!important}.tidonMusicRow{display:flex;align-items:center;gap:7px;flex-wrap:wrap}.tidonMusicRow button,.tidonMusicRow select{background:#493653;border-radius:8px;padding:6px;color:white;min-height:34px}.tidonMusicRow select{max-width:265px}#tidonMusicToggle{background:#ffe16b;color:#201a28;font-weight:800}#tidonMusicVolume{width:64px;accent-color:#ffe16b}#tidonMusicStatus{color:#ddd}#tidonMusicCredit{color:#ffe16b}@media print{#hanukkahMusic{display:none!important}}';
+ document.head.append(style);document.body.append(box);box.append(a);
+ const q=id=>box.querySelector('#'+id),toggle=q('tidonMusicToggle'),volume=q('tidonMusicVolume'),choice=q('tidonMusicChoice'),credit=q('tidonMusicCredit'),status=q('tidonMusicStatus'),input=box.querySelector('input[type=file]');
+ volume.value=vol;function scanner(){return !!document.getElementById('scanner')&&!document.getElementById('scanner').hidden;}
+ function update(){box.hidden=scanner();toggle.textContent=on?'⏸ עצור מוזיקה':'▶ הפעל מוזיקה';toggle.setAttribute('aria-pressed',String(on));choice.value=String(idx);credit.hidden=!list[idx].source;if(list[idx].source)credit.href=list[idx].source;}
+ function choices(){choice.replaceChildren();list.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=s.name;choice.append(o);});update();}
+ function prepare(){if(!builtIn.url)builtIn.url=URL.createObjectURL(new Blob([makeWav()],{type:'audio/wav'}));}
+ function level(){let phase='';try{phase=S.page==='game'?(active()?.phase||''):'';}catch{}a.volume=vol/100*(phase==='count'?.40:phase==='photo'||phase==='scan'||phase==='review'?.75:1);}
+ function clear(){clearTimeout(timeout);timeout=0;}
+ function stop(){version++;clear();on=false;a.pause();status.textContent='מוזיקה כבויה';update();}
+ function fallback(g){if(g!==version||!on)return;clear();if(idx===0){on=false;status.textContent='לחצו שוב להפעלת המוזיקה';update();return;}idx=0;start('המחרוזת לא נטענה – הוחלפה במעוז צור');}
+ function start(message=''){
+  if(scanner())return;try{prepare();}catch(e){status.textContent='לא ניתן ליצור שמע במכשיר זה';return;}
+  touched=on=true;clear();const g=++version;const track=list[idx];if(a.getAttribute('src')!==track.url){a.src=track.url;a.load();}a.loop=idx===0||list.length===1;level();update();status.textContent=message||'טוען מוזיקה…';
+  let p;try{p=a.play();}catch(e){fallback(g);return;}
+  if(idx!==0)timeout=setTimeout(()=>{if(g===version&&on&&a.readyState<3)fallback(g);},6500);
+  Promise.resolve(p).then(()=>{if(g!==version)return;clear();status.textContent=message||'♫ מתנגן';}).catch(e=>{if(g!==version)return;if(e.name==='NotAllowedError'){on=false;status.textContent='לחצו על הפעל מוזיקה';update();}else if(e.name!=='AbortError')fallback(g);});
+ }
+ toggle.onclick=()=>{touched=true;if(on)stop();else start();};
+ q('tidonMusicNext').onclick=()=>{idx=(idx+1)%list.length;start();};
+ choice.onchange=()=>{idx=Number(choice.value)||0;start();};
+ volume.oninput=()=>{vol=+volume.value;try{localStorage.setItem('tidonMusicVolumeV2',String(vol));}catch{}level();};
+ q('tidonMusicFiles').onclick=()=>input.click();
+ input.onchange=()=>{const files=[...input.files];if(!files.length)return;a.pause();localUrls.forEach(u=>URL.revokeObjectURL(u));localUrls=[];list=songs.concat(files.map(file=>{const url=URL.createObjectURL(file);localUrls.push(url);return {name:file.name,url};}));idx=songs.length;choices();start();};
+ a.onended=()=>{if(!on)return;idx=idx>=songs.length&&idx+1<list.length?idx+1:0;start();};
+ a.onerror=()=>{if(on)fallback(version);};
+ a.onplaying=()=>{clear();if(on)status.textContent='♫ מתנגן';};
+ // Do not restart or reload audio when questions change; only adjust volume.
+ document.addEventListener('click',e=>{if(!touched&&!box.contains(e.target)&&!scanner()){touched=true;start();}},{capture:true});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on&&a.paused)start();});
+ setInterval(()=>{if(scanner()){if(on)stop();box.hidden=true;return;}box.hidden=false;level();},300);
+ window.tidonMusicToggle=()=>{toggle.click();};
+ window.TIDON_MUSIC_VERSION='local-dance-v4';
+ choices();try{prepare();a.src=builtIn.url;}catch{}
 }
 
-const hanukkahSources=["https://chabad.info/wp-content/uploads/2020/12/02-12-2020-12-28-54-%D7%9E%D7%A2%D7%A0%D7%93%D7%9C-%D7%93%D7%99%D7%99%D7%98%D7%A9-%D7%9E%D7%97%D7%A8%D7%95%D7%96%D7%AA-%D7%93%D7%90%D7%A0%D7%A1-%D7%97%D7%A0%D7%95%D7%9B%D7%94.mp3","https://chabad.info/wp-content/uploads/2020/12/16-12-2020-11-25-28-%D7%97%D7%91%D7%93.mp3"];
+const hanukkahSources=["https://chabad.info/wp-content/uploads/2020/12/02-12-2020-12-28-54-%D7%9E%D7%A2%D7%A0%D7%93%D7%9C-%D7%93%D7%99%D7%99%D7%98%D7%A9-%D7%9E%D7%97%D7%A8%D7%95%D7%96%D7%AA-%D7%93%D7%90%D7%A0%D7%A1-%D7%97%D7%A0%D7%95%D7%9B%D7%94.mp3","https://media.chabad.info/chabadinfoheb/wp-content/uploads/2020/12/16-12-2020-11-25-28-%D7%97%D7%91%D7%93.mp3"];
 async function streamHanukkah(req,res,index){
  const url=hanukkahSources[index];
  if(!url)return json(res,404,{error:'Music not found'});
@@ -126,7 +149,7 @@ const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(self), microphone=()');
  const musicMatch=p.match(/^\/music\/hanukkah-([12])\.mp3$/);if(req.method==='GET'&&musicMatch)return await streamHanukkah(req,res,Number(musicMatch[1])-1);
  if(req.method==='GET'&&p==='/cards.pdf'){const data=cardsPdf(u.searchParams.get('size')==='large');res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':u.searchParams.has('download')?'attachment; filename="tidon-cards.pdf"':'inline; filename="tidon-cards.pdf"','Content-Length':data.length,'Cache-Control':'no-store'});return res.end(data);}
- if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
+ if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}if(p==='/shared.js'){data=data.toString('utf8').replace("if(phase==='preview')return;let step=0;","return;let step=0;").replace("button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);","button.onclick=()=>window.tidonMusicToggle?.();button.textContent='🎵 מוזיקה';b.append(button);").replace("button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});","button(settings,tr('מוזיקה','Музыка'),()=>window.tidonMusicToggle?.());");}res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
  if(p==='/health')return json(res,200,{ok:true});
  if(p==='/api/rooms'&&req.method==='POST'){
   if(!rate(req,'create',30,60000)||rooms.size>=500)return json(res,429,{error:'יותר מדי חדרים. נסו שוב מאוחר יותר.'});
