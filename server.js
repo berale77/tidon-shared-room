@@ -114,7 +114,7 @@ function hanukkahPlayer(){
  a.onerror=()=>{if(on)fallback(version);};
  a.onplaying=()=>{clear();if(on)status.textContent='♫ מתנגן';};
  // Do not restart or reload audio when questions change; only adjust volume.
- document.addEventListener('click',e=>{if(!touched&&!box.contains(e.target)&&!scanner()){touched=true;start();}},{capture:true});
+ document.addEventListener('click',e=>{if(!touched&&!box.contains(e.target)&&!scanner()){touched=true;start();}});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&on&&a.paused)start();});
  setInterval(()=>{if(scanner()){if(on)stop();box.hidden=true;return;}box.hidden=false;level();},300);
  window.tidonMusicToggle=()=>{toggle.click();};
