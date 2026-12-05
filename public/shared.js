@@ -10304,17 +10304,17 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 /******/ ])["default"];
 });
 
-/* TIDON QR scanner v2: locked printed deck, client-side decoding. */
+/* TIDON QR scanner v3: fast live scanning and high-resolution photo recovery. */
 (function(){
   const allowed=new Set(LOCKED_PEOPLE.flatMap(p=>[p.id*3,p.id*3+1,p.id*3+2]));
-  function parseQR(data){const m=/^TIDON:(0|[1-9]\d{0,2})$/.exec(data);return m&&allowed.has(Number(m[1]))?Number(m[1]):-1;}
-  function scanPixels(pixels,w,h,limit){
+  const parseQR=data=>{const m=/^TIDON:(0|[1-9]\d{0,2})$/.exec(data);return m&&allowed.has(Number(m[1]))?Number(m[1]):-1;};
+  let liveOffset=0,native=null;
+  function scanPixels(pixels,w,h,limit,invert=false){
     const out=[];
     for(let i=0;i<limit;i++){
-      const code=jsQR(pixels,w,h,{inversionAttempts:'dontInvert'});
+      const code=jsQR(pixels,w,h,{inversionAttempts:invert?'attemptBoth':'dontInvert'});
       if(!code)break;
-      const l=code.location,quad=[l.topLeftCorner,l.topRightCorner,l.bottomRightCorner,l.bottomLeftCorner].map(p=>[p.x,p.y]);
-      const id=parseQR(code.data);
+      const l=code.location,quad=[l.topLeftCorner,l.topRightCorner,l.bottomRightCorner,l.bottomLeftCorner].map(p=>[p.x,p.y]),id=parseQR(code.data);
       if(id>=0)out.push({id,quad});
       const xs=quad.map(p=>p[0]),ys=quad.map(p=>p[1]),pad=3;
       const x0=Math.max(0,Math.floor(Math.min(...xs))-pad),x1=Math.min(w,Math.ceil(Math.max(...xs))+pad),y0=Math.max(0,Math.floor(Math.min(...ys))-pad),y1=Math.min(h,Math.ceil(Math.max(...ys))+pad);
@@ -10323,28 +10323,57 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
     return out;
   }
-  function scanJobs(W,H){
-    const jobs=[],seen=new Set(),put=(x,y,w,h,cap=850)=>{const k=[x,y,w,h].join(',');if(!seen.has(k)&&w>=32&&h>=32){seen.add(k);jobs.push([x,y,w,h,Math.min(1,cap/Math.max(w,h)),12]);}};
-    put(0,0,W,H,1500);
-    // Exact grid splits first, then overlapping windows to catch cards on grid boundaries.
-    for(const n of [2,3,4,6]){
+  function improve(pixels,w,h){
+    const hist=new Uint32Array(256),gray=new Uint8Array(w*h);
+    for(let i=0,j=0;i<pixels.length;i+=4,j++){const v=(77*pixels[i]+150*pixels[i+1]+29*pixels[i+2])>>8;gray[j]=v;hist[v]++;}
+    let lo=0,hi=255,n=0;const cut=w*h*.025;
+    while(lo<254&&(n+=hist[lo])<cut)lo++;
+    n=0;while(hi>1&&(n+=hist[hi])<cut)hi--;
+    const scale=255/Math.max(28,hi-lo);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const j=y*w+x,v=gray[j],neighbors=(gray[y*w+Math.max(0,x-1)]+gray[y*w+Math.min(w-1,x+1)]+gray[Math.max(0,y-1)*w+x]+gray[Math.min(h-1,y+1)*w+x])*.25;
+      const z=Math.max(0,Math.min(255,(v-lo+(v-neighbors)*.6)*scale)),i=j*4;
+      pixels[i]=pixels[i+1]=pixels[i+2]=z;
+    }
+  }
+  function jobsFor(W,H,live){
+    const jobs=[],seen=new Set();
+    function put(x,y,w,h,cap=1050,enhance=false,up=1){
+      x=Math.round(x);y=Math.round(y);w=Math.min(W-x,Math.round(w));h=Math.min(H-y,Math.round(h));
+      const scale=Math.min(up,cap/Math.max(w,h)),key=[x,y,w,h,scale.toFixed(2),enhance].join(',');
+      if(w>=32&&h>=32&&!seen.has(key)){seen.add(key);jobs.push({x,y,w,h,scale,enhance});}
+    }
+    function grid(n,enhance=false,up=1){
+      const sizeX=W/n,sizeY=H/n;
       for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-        const x0=Math.round(x*W/n),y0=Math.round(y*H/n);
-        put(x0,y0,Math.round((x+1)*W/n)-x0,Math.round((y+1)*H/n)-y0);
+        const x0=Math.max(0,Math.floor((x-.22)*sizeX)),y0=Math.max(0,Math.floor((y-.22)*sizeY));
+        const x1=Math.min(W,Math.ceil((x+1.22)*sizeX)),y1=Math.min(H,Math.ceil((y+1.22)*sizeY));
+        put(x0,y0,x1-x0,y1-y0,1050,enhance,up);
       }
     }
+    put(0,0,W,H,1600);
+    put(W*.2,H*.2,W*.6,H*.6,1200,false,1.4);
+    grid(2);
+    if(live){
+      const base=jobs.length;grid(3,true,1.5);grid(4,true,1.5);
+      const tiles=jobs.splice(base);const step=liveOffset++%tiles.length;
+      jobs.push(...tiles.slice(step).concat(tiles.slice(0,step)).slice(0,5));
+      return jobs;
+    }
+    grid(3);grid(4);grid(6);
+    grid(3,true,1.5);grid(4,true,1.6);grid(6,true,2);
     for(const fraction of [.45,.30,.20]){
-      const size=Math.max(70,Math.round(Math.min(W,H)*fraction)),step=Math.max(1,Math.floor(size*.5));
+      const size=Math.max(70,Math.round(Math.min(W,H)*fraction)),step=Math.max(1,Math.floor(size*.55));
       const axis=n=>{if(n<=size)return [0];const a=[0];while(a.at(-1)+size<n)a.push(Math.min(n-size,a.at(-1)+step));return a;};
-      for(const y of axis(H))for(const x of axis(W))put(x,y,Math.min(size,W-x),Math.min(size,H-y));
+      for(const y of axis(H))for(const x of axis(W))put(x,y,Math.min(size,W-x),Math.min(size,H-y),900,true,1.7);
     }
     return jobs;
   }
-  recognize=async function(source,progress=()=>{}){
+  recognize=async function(source,progress=()=>{},options={}){
     const W=source.naturalWidth||source.videoWidth||source.width,H=source.naturalHeight||source.videoHeight||source.height;
     if(!W||!H)return [];
-    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
-    const jobs=scanJobs(W,H),hits=new Map();
+    const live=options.live===true,canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const jobs=jobsFor(W,H,live),hits=new Map(),start=performance.now();
     function add(id,quad){
       if(!allowed.has(id))return;
       const x=quad.reduce((s,p)=>s+p[0]/4,0),y=quad.reduce((s,p)=>s+p[1]/4,0),size=Math.max(...quad.map(p=>Math.hypot(p[0]-x,p[1]-y)));
@@ -10352,24 +10381,24 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
     }
     try{
       if(typeof BarcodeDetector==='function'){
-        try{const detector=new BarcodeDetector({formats:['qr_code']});for(const d of await detector.detect(source)){
-          const id=parseQR(d.rawValue);if(id>=0&&d.cornerPoints?.length===4)add(id,d.cornerPoints.map(p=>[p.x/W,p.y/H]));
-        }}catch(e){}
+        try{native=native||new BarcodeDetector({formats:['qr_code']});for(const d of await native.detect(source)){const id=parseQR(d.rawValue);if(id>=0&&d.cornerPoints?.length===4)add(id,d.cornerPoints.map(p=>[p.x/W,p.y/H]));}}catch{}
       }
       for(let i=0;i<jobs.length;i++){
-        const [x,y,w,h,s,limit]=jobs[i];
-        canvas.width=Math.max(1,Math.round(w*s));canvas.height=Math.max(1,Math.round(h*s));
+        const {x,y,w,h,scale,enhance}=jobs[i];
+        canvas.width=Math.max(1,Math.round(w*scale));canvas.height=Math.max(1,Math.round(h*scale));
+        ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
         ctx.drawImage(source,x,y,w,h,0,0,canvas.width,canvas.height);
         const data=ctx.getImageData(0,0,canvas.width,canvas.height);
-        for(const hit of scanPixels(data.data,canvas.width,canvas.height,limit))add(hit.id,hit.quad.map(p=>[(x+p[0]*w/canvas.width)/W,(y+p[1]*h/canvas.height)/H]));
+        if(enhance)improve(data.data,canvas.width,canvas.height);
+        for(const hit of scanPixels(data.data,canvas.width,canvas.height,live?4:10,enhance))add(hit.id,hit.quad.map(p=>[(x+p[0]*w/canvas.width)/W,(y+p[1]*h/canvas.height)/H]));
         progress((i+1)/jobs.length);
-        if(hits.size===allowed.size)break;
-        if(i+1<jobs.length&&i%5===0)await new Promise(r=>setTimeout(r,0));
+        if(hits.size===allowed.size||(live&&i>=1&&performance.now()-start>650))break;
+        if(i+1<jobs.length&&(live||i%3===0))await new Promise(r=>setTimeout(r,0));
       }
-      return [...hits.values()];
+      progress(1);return [...hits.values()];
     }finally{canvas.width=canvas.height=1;}
   };
-  window.TIDON_QR_SCANNER_VERSION='locked-qr-v2';
+  window.TIDON_QR_SCANNER_VERSION='locked-qr-v3';
 })();
 
 // Recover saved event phases before the legacy renderer runs.
@@ -10409,12 +10438,12 @@ acceptPhoto=async function(blob){if(host&&S.channel==='run'){toast('בחדר מ�
 actions.vote=function(b){baseVote(b);updateLive();};
 actions.countAgain=function(){if(host&&S.channel==='run'){const r=active();r.draft={};r.manual={};r.hits=[];}return baseAgain();};
 function joinScreen(message=''){mode='scanner';$el('shell').hidden=true;scanEl.hidden=false;scanEl.className='';scanEl.innerHTML=`<section class="panel stack roomJoin"><h1>מצב סורק</h1><p class="hint">הזינו את קוד החדר המופיע במחשב.</p><form id="roomJoinForm" class="stack"><input id="roomJoinCode" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="0000" required aria-label="קוד חדר"><button class="scannerButton" type="submit">הצטרף לחדר</button></form><p class="roomBad" id="joinError">${esc(message)}</p><a href="/" style="color:var(--blue)">חזרה למשחק</a></section>`;$el('roomJoinForm').addEventListener('submit',e=>{e.preventDefault();join($el('roomJoinCode').value);});}
-async function join(code){if(!/^\d{4}$/.test(code)){joinScreen('יש להזין ארבע ספרות.');return;}joinScreen('מתחבר…');$el('roomJoinCode').value=code;try{const r=await api(url(code,'join'));scanner={code,rid:r.rid,state:r,epoch:r.epoch,pending:new Map(),sent:new Set(),stream:null,running:false,busy:false,sending:false,notice:'',generation:0};history.replaceState(null,'','/?room='+code);scanEl.className='roomScanner';scanEl.innerHTML=`<div class="between"><b>מצב סורק · ${esc(code)}</b><span id="scanStatus"></span><a href="/" class="small" style="color:var(--blue)">יציאה</a></div><video id="roomVideo" autoplay muted playsinline></video><p class="roomScanInfo" id="scanInfo" role="status"></p><button id="scanButton" class="scannerButton" data-shared="camera">הפעל מצלמה</button><button id="captureCrowd" class="scannerButton" data-shared="capture" disabled>📷 צלם את הקהל וסרוק</button><button class="btn" data-shared="gallery">העלה תמונה מהגלריה</button><label><input id="continuousScan" type="checkbox"> סריקה רציפה</label><input id="crowdFile" type="file" accept="image/*" hidden>`;connect(scanner,false);paintScan();}catch(e){joinScreen(e.message);$el('roomJoinCode').value=code;}}
+async function join(code){if(!/^\d{4}$/.test(code)){joinScreen('יש להזין ארבע ספרות.');return;}joinScreen('מתחבר…');$el('roomJoinCode').value=code;try{const r=await api(url(code,'join'));scanner={code,rid:r.rid,state:r,epoch:r.epoch,pending:new Map(),sent:new Set(),stream:null,running:false,busy:false,sending:false,notice:'',generation:0};history.replaceState(null,'','/?room='+code);scanEl.className='roomScanner';scanEl.innerHTML=`<div class="between"><b>מצב סורק · ${esc(code)}</b><span id="scanStatus"></span><a href="/" class="small" style="color:var(--blue)">יציאה</a></div><video id="roomVideo" autoplay muted playsinline></video><p class="roomScanInfo" id="scanInfo" role="status"></p><button id="scanButton" class="scannerButton" data-shared="camera">הפעל מצלמה</button><button id="captureCrowd" class="scannerButton" data-shared="capture" disabled>📷 צלם את הקהל וסרוק</button><button class="btn" data-shared="gallery">העלה תמונה מהגלריה</button><label><input id="continuousScan" type="checkbox" checked> סריקה רציפה אוטומטית</label><input id="crowdFile" type="file" accept="image/*" hidden>`;connect(scanner,false);paintScan();}catch(e){joinScreen(e.message);$el('roomJoinCode').value=code;}}
 function paintScan(){if(!scanner||!$el('scanStatus'))return;const s=scanner;$el('scanStatus').innerHTML=statusText();$el('scanButton').textContent=s.running?'כבה מצלמה':'הפעל מצלמה';$el('captureCrowd').disabled=!s.running||s.busy||!s.state.open||!connected;const state=s.state;$el('scanInfo').textContent=!connected?'החיבור נפל · מתחבר מחדש…':s.notice||(!state.open?'ממתינים לזמן הסריקה במחשב':`שאלה ${state.round} · ${state.count}/${state.players.length} נקלטו בחדר`);}
 function stopScan(){const s=scanner;if(!s)return;s.generation++;s.running=false;s.stream?.getTracks().forEach(t=>t.stop());s.stream=null;const video=$el('roomVideo');if(video)video.srcObject=null;paintScan();}
-async function startScan(){const s=scanner;if(!s)return;if(s.running){stopScan();return;}if(!navigator.mediaDevices?.getUserMedia){s.notice='יש לפתוח ב־HTTPS ולתת הרשאת מצלמה.';paintScan();return;}const gen=++s.generation;s.notice='פותח מצלמה…';paintScan();try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});if(scanner!==s||s.generation!==gen){stream.getTracks().forEach(t=>t.stop());return;}s.stream=stream;const v=$el('roomVideo');v.srcObject=stream;await v.play();if(scanner!==s||s.generation!==gen)return;s.running=true;s.notice='';paintScan();loop(s,gen);}catch(e){if(scanner!==s||s.generation!==gen)return;stopScan();s.notice='המצלמה לא נפתחה. בדקו הרשאות ופתחו ב־Safari או Chrome.';paintScan();}}
-async function loop(s,gen){if(scanner!==s||!s.running||s.generation!==gen)return;try{const v=$el('roomVideo'),state=s.state,epoch=s.epoch;if(!s.busy&&$el("continuousScan")?.checked&&connected&&state.open&&v?.videoWidth&&v.readyState>=2&&s.sent.size<state.players.length){const frame=document.createElement('canvas');frame.width=v.videoWidth;frame.height=v.videoHeight;frame.getContext('2d').drawImage(v,0,0);let hits;try{hits=await recognize(frame);}finally{frame.width=frame.height=1;}if(scanner===s&&s.generation===gen&&s.epoch===epoch&&s.state.open){const votes=readVotes(hits,state.players.map(id=>({id})));for(const [id,answer] of Object.entries(votes)){const n=Number(id);if([1,2,3].includes(answer)&&!s.sent.has(n)&&!s.pending.has(n))s.pending.set(n,answer);}if(s.pending.size)flushVotes();}}}catch(e){if(scanner===s){s.notice='לא ניתן לזהות כרגע. כוונו לכרטיס ונסו שוב.';paintScan();}}finally{if(scanner===s&&s.running&&s.generation===gen)setTimeout(()=>loop(s,gen),450);}}
-async function crowdPhoto(file){const s=scanner;if(!s||s.busy||!connected||!s.state.open)return;const epoch=s.epoch,state=s.state;s.busy=true;s.notice='מזהה כרטיסים בתמונה…';paintScan();let frame=document.createElement('canvas'),img=null,objectUrl=null;try{if(file){objectUrl=URL.createObjectURL(file);img=new Image();img.src=objectUrl;await img.decode();}else{img=$el('roomVideo');if(!img?.videoWidth)throw Error('camera');}frame.width=img.videoWidth||img.naturalWidth;frame.height=img.videoHeight||img.naturalHeight;frame.getContext('2d').drawImage(img,0,0);const hits=await recognize(frame);if(scanner!==s||s.epoch!==epoch||!s.state.open)return;const votes=readVotes(hits,state.players.map(id=>({id})));let n=0;for(const [id,answer] of Object.entries(votes)){const k=Number(id);if([1,2,3].includes(answer)&&!s.sent.has(k)&&!s.pending.has(k)){s.pending.set(k,answer);n++;}}s.notice=n?'נמצאו '+n+' תשובות, שולח…':'לא נמצאו תשובות חדשות. התקרבו וצלמו שוב.';if(n)await flushVotes();}catch(e){if(scanner===s&&s.epoch===epoch)s.notice='לא ניתן לקרוא את התמונה. נסו שוב.';}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);frame.width=frame.height=1;s.busy=false;paintScan();}}
+async function startScan(){const s=scanner;if(!s)return;if(s.running){stopScan();return;}if(!navigator.mediaDevices?.getUserMedia){s.notice='יש לפתוח ב־HTTPS ולתת הרשאת מצלמה.';paintScan();return;}const gen=++s.generation;s.notice='פותח מצלמה…';paintScan();try{const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:24}},audio:false});if(scanner!==s||s.generation!==gen){stream.getTracks().forEach(t=>t.stop());return;}s.stream=stream;const track=stream.getVideoTracks()[0];try{const caps=track.getCapabilities?.()||{};if(caps.focusMode?.includes('continuous'))await track.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch{}const v=$el('roomVideo');v.srcObject=stream;await v.play();if(scanner!==s||s.generation!==gen)return;s.running=true;s.notice='';paintScan();loop(s,gen);}catch(e){if(scanner!==s||s.generation!==gen)return;stopScan();s.notice='המצלמה לא נפתחה. בדקו הרשאות ופתחו ב־Safari או Chrome.';paintScan();}}
+async function loop(s,gen){if(scanner!==s||!s.running||s.generation!==gen)return;try{const v=$el('roomVideo'),state=s.state,epoch=s.epoch;if(!s.busy&&$el("continuousScan")?.checked&&connected&&state.open&&v?.videoWidth&&v.readyState>=2&&s.sent.size<state.players.length){const frame=document.createElement('canvas');frame.width=v.videoWidth;frame.height=v.videoHeight;frame.getContext('2d').drawImage(v,0,0);let hits;try{hits=await recognize(frame,()=>{},{live:true});}finally{frame.width=frame.height=1;}if(scanner===s&&s.generation===gen&&s.epoch===epoch&&s.state.open){const votes=readVotes(hits,state.players.map(id=>({id})));for(const [id,answer] of Object.entries(votes)){const n=Number(id);if([1,2,3].includes(answer)&&!s.sent.has(n)&&!s.pending.has(n))s.pending.set(n,answer);}if(s.pending.size)flushVotes();}}}catch(e){if(scanner===s){s.notice='לא ניתן לזהות כרגע. כוונו לכרטיס ונסו שוב.';paintScan();}}finally{if(scanner===s&&s.running&&s.generation===gen)setTimeout(()=>loop(s,gen),200);}}
+async function crowdPhoto(file){const s=scanner;if(!s||s.busy||!connected||!s.state.open)return;const epoch=s.epoch,state=s.state;s.busy=true;s.notice='מזהה כרטיסים בתמונה…';paintScan();let frame=document.createElement('canvas'),img=null,objectUrl=null;try{if(file){objectUrl=URL.createObjectURL(file);img=new Image();img.src=objectUrl;await img.decode();}else{img=$el('roomVideo');if(!img?.videoWidth)throw Error('camera');}frame.width=img.videoWidth||img.naturalWidth;frame.height=img.videoHeight||img.naturalHeight;frame.getContext('2d').drawImage(img,0,0);const hits=await recognize(frame,p=>{if(scanner===s&&s.epoch===epoch){s.notice='מזהה כרטיסים… '+Math.round(p*100)+'%';paintScan();}});if(scanner!==s||s.epoch!==epoch||!s.state.open)return;const votes=readVotes(hits,state.players.map(id=>({id})));let n=0;for(const [id,answer] of Object.entries(votes)){const k=Number(id);if([1,2,3].includes(answer)&&!s.sent.has(k)&&!s.pending.has(k)){s.pending.set(k,answer);n++;}}s.notice=n?'נמצאו '+n+' תשובות, שולח…':'לא נמצאו תשובות חדשות. התקרבו וצלמו שוב.';if(n)await flushVotes();}catch(e){if(scanner===s&&s.epoch===epoch)s.notice='לא ניתן לקרוא את התמונה. נסו שוב.';}finally{if(objectUrl)URL.revokeObjectURL(objectUrl);frame.width=frame.height=1;s.busy=false;paintScan();}}
 document.addEventListener('change',e=>{if(e.target.id==='crowdFile'){const f=e.target.files[0];e.target.value='';if(f)crowdPhoto(f);}});
 async function flushVotes(){const s=scanner;if(!s||!connected||!s.state.open||s.sending||!s.pending.size)return;s.sending=true;const epoch=s.epoch,votes=[...s.pending].map(([id,answer])=>({id,answer}));try{const result=await api(url(s.code,'votes'),'POST',{rid:s.rid,epoch,votes});if(scanner!==s||s.epoch!==epoch)return;for(const v of votes){s.pending.delete(v.id);s.sent.add(v.id);}s.notice=result.added?`✓ ${result.added} תשובות חדשות נשלחו`:'הכרטיסים האלה כבר נקלטו';paintScan();setTimeout(()=>{if(scanner===s&&s.epoch===epoch){s.notice='';paintScan();}},1800);}catch(e){if(scanner!==s||s.epoch!==epoch)return;if(e.status===409){for(const v of votes)s.pending.delete(v.id);}else if(e.status===404){gone();return;}else if(e.status===400){for(const v of votes)s.pending.delete(v.id);s.notice='תשובה לא תקינה';paintScan();}else{s.notice='שולח שוב כשהחיבור זמין';paintScan();}}finally{s.sending=false;if(scanner===s&&s.pending.size)setTimeout(flushVotes,1200);}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-shared]');if(!b)return;const a=b.dataset.shared;if(a==='create')createRoom();if(a==='qr')showQR();if(a==='close')closeRoom();if(a==='join'){if(host){location.href='/?scan=1';return;}joinScreen();}if(a==='copy'&&host){navigator.clipboard?.writeText(location.origin+'/?room='+host.code).then(()=>toast('הקישור הועתק')).catch(()=>toast('אפשר להעתיק את הקישור מהחלון.'));}if(a==='camera')startScan();if(a==='capture')crowdPhoto();if(a==='gallery'){if(scanner?.state.open&&connected)$el('crowdFile').click();else if(scanner){scanner.notice='ממתינים לזמן הסריקה במחשב';paintScan();}}});
