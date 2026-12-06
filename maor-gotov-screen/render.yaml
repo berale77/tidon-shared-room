@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: maor-gotov-screen
+    runtime: node
+    plan: free
+    rootDir: maor-gotov-screen
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: REFRESH_MS
+        value: "120000"
