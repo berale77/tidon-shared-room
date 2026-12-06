@@ -1,0 +1,163 @@
+/** @OnlyCurrentDoc */
+// Bound to the Maor control sheet. Run setup once as its owner.
+function setup(){
+  const ss=SpreadsheetApp.getActiveSpreadsheet(),p=PropertiesService.getUserProperties();
+  const meta=ss.getDeveloperMetadata().find(x=>x.getKey()==='maor.pair');
+  if(meta){
+    const parts=meta.getValue().split('.');
+    if(parts[0]!==ss.getId()) throw Error('ההפעלה זמינה רק בגיליון המקורי');
+    p.setProperties({book:parts[0],room:parts[1],key:parts[2]});
+    meta.remove();
+  }
+  if(p.getProperty('book')!==ss.getId())throw Error('החיבור זמין לחשבון המנהל בלבד');
+  for(const t of ScriptApp.getProjectTriggers())if(['maorEdit','maorClock'].includes(t.getHandlerFunction()))ScriptApp.deleteTrigger(t);
+  ScriptApp.newTrigger('maorEdit').forSpreadsheet(ss).onEdit().create();
+  ss.getSheetByName('הקרנה').getRange('C10').setValue('פעיל');
+  maorSync(true);
+}
+function maorEdit(e){
+ if(!e||!e.range)return;
+ const t=e.range.getSheet().getName();
+ if(!['הקרנה','GOTOV','באולם'].includes(t))return;
+ maorSync(t==='הקרנה'&&e.range.getRow()<=10&&e.range.getLastRow()>=10);
+}
+function maorClock(){maorSync(false)}
+function maorSync(start){
+ const lock=LockService.getScriptLock();
+ if(!lock.tryLock(22000))return;
+ let ctrl;
+ try{
+  const ss=SpreadsheetApp.getActiveSpreadsheet(),p=PropertiesService.getUserProperties(),env=p.getProperties();
+  if(!env.key||ss.getId()!==env.book)throw Error('יש להפעיל את setup');
+  ctrl=ss.getSheetByName('הקרנה');
+  const src=ss.getSheetByName('GOTOV'),hall=ss.getSheetByName('באולם');
+  if(src.getRange('B5').getValue()!==campaign)throw Error('הקמפיין אינו תואם');
+  const req=(action,payload)=>{
+    const options={headers:{'X-Maor-Key':env.key,'X-Maor-Format':'text'},followRedirects:false,muteHttpExceptions:true};
+    if(payload)Object.assign(options,{method:'post',contentType:'application/json',payload});
+    const r=UrlFetchApp.fetch(host+'/api/excel/'+action,options);
+    const status=r.getResponseCode();
+    if(status!==200)throw Error(({403:'אין הרשאת חיבור',409:'רשימת המקור השתנתה. בדיקה חוזרת בדקה הבאה',422:'בדקו את השמות, הסכומים והבחירות',503:'ממתין לנתוני GOTOV'})[status]||('שגיאת חיבור '+status));
+    return r.getContentText();
+  };
+  const live=ctrl.getRange('C10').getValue()==='פעיל';
+  if(start&&live){
+    p.setProperty('until',String(Date.now()+8*3600000));
+    if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='maorClock'))
+      ScriptApp.newTrigger('maorClock').timeBased().everyMinutes(1).create();
+  }
+  if(!live||Date.now()>Number(p.getProperty('until')||0)){
+    if(!start&&!env.until)return;
+    ctrl.getRange('C10').setValue('כבוי');
+    for(const t of ScriptApp.getProjectTriggers())if(t.getHandlerFunction()==='maorClock')ScriptApp.deleteTrigger(t);
+    p.deleteProperty('until');
+    req('publish',JSON.stringify({room:env.room,source:campaign,stop:true}));
+    ctrl.getRange('C17').setValue('השידור כבוי');return;
+  }
+  const source=parseSource(req('source'));
+  let rows=src.getRange('B8:H507').getValues();
+  const patch=plan(source,rows);
+  if(patch.length){
+   for(const [i,d] of patch){
+     rows[i][0]=d?d.name:'';rows[i][1]=d?d.amount:'';rows[i][6]=d?d.id:'';
+   }
+   // Only replace source columns. Operator edits stay in D:F.
+   src.getRange('B8:C507').setValues(rows.map(r=>[r[0]?"'"+r[0]:'',r[1]]));
+   src.getRange('H8:H507').setValues(rows.map(r=>[r[6]]));
+   SpreadsheetApp.flush();
+   rows=src.getRange('B8:H507').getValues();
+  }
+  const payload=config(env.room,ctrl.getRange('C6:C9').getValues(),ctrl.getRange('C14').getValue(),rows,hall.getRange('B8:D107').getValues());
+  if(ctrl.getRange('C10').getValue()!=='פעיל')return;
+  const ack=JSON.parse(req('publish',payload));
+  const time=t=>Utilities.formatDate(t,'Europe/Moscow','HH:mm:ss');
+  ctrl.getRange('C17').setValue('נשלח '+time(new Date())+' · '+ack.count);
+  ctrl.getRange('D17').setValue((ack.viewing?'קישור הצפייה פתוח':'ממתין לצופה')+'  |  '+(source.state==='ok'?'GOTOV':'אין קשר עם GOTOV')+' '+time(new Date(source.checked)));
+  if(!ctrl.getRange('C18').getValue().toString().startsWith('https:'))ctrl.getRange('C18').setValue(host+'/event#'+env.room);
+ }catch(err){
+   if(ctrl){ctrl.getRange('C17').setValue('לא נשלח');ctrl.getRange('D17').setValue(String(err.message).slice(0,90))}
+   else throw err;
+ }finally{lock.releaseLock()}
+}
+var host='https://maor-kaparot-live.onrender.com',campaign='https://gotov.org/charity/maor-kaparot';
+function str(s){return s==null?'':String(s).replace(/^\s+|\s+$/g,'')}
+function stringify(o){
+ if(o===null)return 'null';
+ if(typeof o==='number' && isFinite(o))return String(o);
+ if(typeof o==='string')return '"'+o.replace(/[\x00-\x1f"\\\x7f-\uffff]/g,function(c){return '\\u'+('0000'+c.charCodeAt(0).toString(16)).slice(-4)})+'"';
+ var r=[],i;
+ if(o instanceof Array){for(i=0;i<o.length;i++)r.push(stringify(o[i]));return '['+r.join(',')+']'}
+ for(i in o)if(o.hasOwnProperty(i))r.push(stringify(i)+':'+stringify(o[i]));
+ return '{'+r.join(',')+'}';
+}
+function parseSource(raw){
+ var lines=str(raw).split(/\r?\n/),h=lines.shift().split('\t'),byId={},sum=0,rows=[];
+ if(h[0]!==campaign||+h[3]!==lines.length||!lines.length||lines.length>500)throw Error('Wrong campaign, incomplete list or over 500 rows');
+ for(var i=0;i<lines.length;i++){
+  var t=lines[i].split('\t'),d={id:t[0],amount:+t[1],name:decodeURIComponent(t[2])};
+  if(!/^M[a-f0-9]{14}$/.test(d.id)||byId[d.id]||!(d.amount>0)||!d.name||d.name.length>80)throw Error('Invalid source');
+  byId[d.id]=d;rows.push(d);sum+=d.amount;
+ }
+ if(sum!==Number(h[4]))throw Error('Source total mismatch');
+ return {rows:rows,byId:byId,checked:h[2],state:h[1]};
+}
+// Never move an override to a different donation. Match cached names only at first connection.
+function plan(src,lines){
+ var used={},edits=[],available=[],starter=[],i,j,id,d,row;
+ function edited(r){return str(r[2])||str(r[3])||str(r[4])}
+ for(i=0;i<lines.length;i++){
+  row=lines[i];id=str(row[6]);
+  if(/^P\d+$/.test(id)){starter.push(i);continue}
+  if(!id||!src.byId[id]){
+   if(edited(row))throw Error('GOTOV row '+(i+8)+': no matching donation. Review and clear D:F.');
+   if(id||str(row[0])||str(row[1]))edits.push([i,null]);available.push(i);continue;
+  }
+  if(used[id])throw Error('Duplicate ID in GOTOV row '+(i+8));
+  used[id]=true;d=src.byId[id];
+  if(str(row[0])!==d.name||row[1]!==d.amount)edits.push([i,d]);
+ }
+ for(j=0;j<starter.length;j++){
+  i=starter[j];row=lines[i];var found=null;
+  for(var k=0;k<src.rows.length;k++){
+   d=src.rows[k];if(!used[d.id]&&str(row[0])===d.name&&row[1]===d.amount){found=d;break}
+  }
+  if(!found){if(edited(row))throw Error('First sync: review GOTOV row '+(8+i)+' and clear D:F');
+   available.push(i);edits.push([i,null]);}
+  else{used[found.id]=true;edits.push([i,found])}
+ }
+ available.sort(function(a,b){return a-b});
+ for(j=0;j<src.rows.length;j++){
+   d=src.rows[j];if(!used[d.id]){
+    if(!available.length)throw Error('No space left in GOTOV');
+    edits.push([available.shift(),d]);
+   }
+ }
+ return edits;
+}
+function publicName(x){
+ var v=str(x);
+ if(v.length>80||/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(v))throw Error('Invalid display name');
+ if(/аноним|anonymous|אנונימ|@|\d[\d ()-]{7}/i.test(v))return 'Анонимно';
+ return v;
+}
+function amount(v,where){
+ if(typeof v!=='number'||v%1!==0||v<1||v>1e9)throw Error(where+' needs a positive whole number');
+ return v;
+}
+function config(room,opts,total,lines,extra){
+ var c={room:room,source:campaign,view:opts[0][0],names:opts[1][0],roll:opts[2][0],mode:opts[3][0],total:total,ids:[],changes:[],extra:[]};
+ var raw=c.mode==='מקור בלבד',hidden=c.names==='מוסתרים',i,x,m,id;
+ for(i=0;i<lines.length;i++){
+  x=lines[i];id=str(x[6]);if(!id)continue;c.ids.push(id);
+  if(!raw&&(str(x[2])||str(x[3])||str(x[4]))){
+    m=str(x[4]);c.changes.push({id:id,mode:m,amount:str(x[3])?amount(x[3],'GOTOV E'+(i+8)):null,
+     name:hidden||m==='אנונימי'||m==='להסתיר'||publicName(x[0])==='Анонимно'?'':publicName(x[2])});
+  }
+ }
+ if(!raw)for(i=0;i<extra.length;i++){
+  x=extra[i];m=str(x[2]);if(!m||m==='טיוטה')continue;
+  if(m!=='להציג'&&m!=='אנונימי')throw Error('Check hall row '+(i+8));
+  c.extra.push({name:hidden||m==='אנונימי'?'':publicName(x[0]),amount:amount(x[1],'Hall row '+(i+8))});
+ }
+ return stringify(c);
+}
