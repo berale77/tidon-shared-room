@@ -1,0 +1,382 @@
+/* Maor's treasure presentation: quieter surroundings, clearer focal points.
+   Load after treasure.css and add treasure-refined to the body. */
+body.treasure-refined {
+  --line: #e5bf7438;
+  --pale: #fff5df;
+  --gold: #eed19b;
+}
+
+/* Keep the event artwork visible without letting the light trails cross the copy. */
+body.treasure-refined .ambient::before {
+  background:
+    radial-gradient(ellipse at 23% 45%, #eab65017, transparent 39%),
+    radial-gradient(ellipse at 62% 12%, #19406926, transparent 55%),
+    linear-gradient(90deg, transparent 30%, #020d2030 57%, #020c204f 100%),
+    linear-gradient(0deg, #01091759, transparent 23%, transparent 85%, #020b1a26);
+}
+body.treasure-refined .ambient::after { opacity: .27; }
+body.treasure-refined .light-ribbons { opacity: .43; }
+body.treasure-refined .star-field { opacity: .72; }
+
+body.treasure-refined .event-screen {
+  padding: clamp(17px, 2.4vh, 30px) 3.6vw 15px;
+  gap: 12px;
+}
+body.treasure-refined .masthead {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
+  gap: 24px;
+  padding-bottom: 15px;
+}
+body.treasure-refined .masthead::after,
+body.treasure-refined .screen-footer::before {
+  background: linear-gradient(90deg, transparent, #b4914a55 12%, #f4d89b99 50%, #b4914a55 88%, transparent);
+  box-shadow: none;
+}
+body.treasure-refined .heading .event-brandline {
+  font-size: clamp(10px, .76vw, 14px);
+  letter-spacing: .18em;
+  color: #d3bd93;
+  gap: 13px;
+}
+body.treasure-refined .heading .event-brandline::before,
+body.treasure-refined .heading .event-brandline::after { width: clamp(24px, 3.6vw, 64px); opacity: .75; }
+body.treasure-refined .heading h1,
+html[dir=ltr] body.treasure-refined .heading h1 {
+  font-size: clamp(37px, 3.8vw, 69px);
+  letter-spacing: .035em;
+  margin-top: 7px;
+  padding-bottom: 4px;
+  filter: drop-shadow(0 1px 1px #0006) drop-shadow(0 0 14px #f6bc4b20);
+}
+html[dir=rtl] body.treasure-refined .heading h1 {
+  font-size: clamp(33px, 3.35vw, 60px);
+  letter-spacing: .005em;
+}
+body.treasure-refined .infinity-mark { height: 15px; width: clamp(76px, 7.5vw, 125px); opacity: .9; }
+body.treasure-refined .brand-mark { font-size: clamp(29px, 2.8vw, 43px); }
+body.treasure-refined .brand-caption { margin-top: 9px; color: #d3bb90; letter-spacing: .16em; }
+body.treasure-refined .head-action { gap: 8px; }
+body.treasure-refined .head-action .quiet {
+  padding: 8px 13px;
+  background: #041326d9;
+  border-color: #dfc1894a;
+  border-radius: 5px;
+  color: #e9dbc0;
+  box-shadow: none;
+}
+
+/* A concise entry rule and an unobtrusive but visible demonstration badge. */
+body.treasure-refined .mode-bar { min-height: 34px; gap: 12px; font-size: 12px; }
+body.treasure-refined #ruleLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 13px;
+  color: #f7e1b4;
+  background: linear-gradient(100deg, #b88e3d12, #b88e3d03);
+  border-inline-start: 1px solid #e6c27b86;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+body.treasure-refined .mode-badge {
+  padding: 4px 10px;
+  color: #c9c4b8;
+  border-color: #d2bd8c35;
+  background: #041326d9;
+  font-size: 10px;
+  letter-spacing: .015em;
+}
+body.treasure-refined .mode-badge.manual { color: #d0e7ce; border-color: #a3c6b25c; }
+body.treasure-refined .text-button {
+  color: #d3bea0;
+  background: #041326c9;
+  text-decoration-color: #caa35a59;
+  padding: 5px 10px;
+  font-size: 11px;
+}
+
+/* The prizes occupy slightly more of the stage; geometry of the art is separate. */
+body.treasure-refined .stage { grid-template-columns: 45% 55%; }
+body.treasure-refined .prize-stage { padding-right: 2.3vw; }
+body.treasure-refined .prize-stage::before {
+  inset: 3% -2% 2% -6%;
+  background: radial-gradient(ellipse at 50% 48%, #f2c56f13, #2546670a 40%, transparent 72%);
+}
+body.treasure-refined .prize-stage::after {
+  top: 6%;
+  bottom: 7%;
+  background: linear-gradient(transparent, #d6b37650 30%, #d6b37632 68%, transparent);
+  box-shadow: none;
+}
+body.treasure-refined .prize-kicker { font-size: 11px; color: #e5cda4; letter-spacing: .1em; gap: 12px; }
+body.treasure-refined .prize-kicker span { width: 30px; opacity: .8; }
+body.treasure-refined .prize-caption {
+  font-size: 11px;
+  line-height: 1.55;
+  color: #cec4b0;
+  padding-top: 6px;
+  text-shadow: 0 2px 6px #000;
+}
+body.treasure-refined .case-number { color: #f7dfb0; opacity: .72; }
+body.treasure-refined .chest-winner {
+  color: #f3deaf;
+  border-color: #e6c27b5e;
+  background: #061327e8;
+  box-shadow: 0 2px 14px #0005;
+}
+
+body.treasure-refined .keys-stage { padding: 6px 0 0 3.8vw; }
+body.treasure-refined .keys-stage::before {
+  inset: -14px -18px -8px 1.6vw;
+  background:
+    linear-gradient(180deg, #03112616 0%, #0311261f 53%, #03112699 100%),
+    radial-gradient(ellipse at 55% 48%, #020d2199, #020d214f 53%, transparent 77%);
+}
+body.treasure-refined .keys-heading { gap: 16px; }
+body.treasure-refined .keys-heading .eyebrow { font-size: 10px; letter-spacing: .15em; color: #d5bc8d; }
+body.treasure-refined .keys-heading h2 {
+  font-size: clamp(33px, 3.1vw, 53px);
+  font-weight: 500;
+  margin-top: 7px;
+  color: #fff0d3;
+  text-shadow: 0 2px 9px #0007;
+}
+html[dir=rtl] body.treasure-refined .keys-heading h2 { font-size: clamp(27px, 2.45vw, 43px); }
+body.treasure-refined .line-ornament { font-size: 25px; color: #e8c588; text-shadow: 0 0 11px #e8bf6f52; }
+body.treasure-refined .metrics {
+  padding: 20px 0 19px;
+  gap: clamp(18px, 2.2vw, 39px);
+  border-bottom-color: #e5bc6b40;
+  margin-bottom: 8px;
+}
+body.treasure-refined .metrics > div { min-width: 0; }
+body.treasure-refined .metrics > div:last-child { margin-inline-start: auto; }
+body.treasure-refined .metrics strong {
+  font-size: clamp(33px, 3.5vw, 62px);
+  line-height: 1.04;
+  color: #f9dfa5;
+  text-shadow: 0 2px 8px #01081799;
+}
+body.treasure-refined .metrics span { font-size: 11px; color: #bdb8ae; margin-top: 7px; }
+body.treasure-refined .key-viewport { mask-image: linear-gradient(transparent, #000 3%, #000 95%, transparent); }
+body.treasure-refined .key-row {
+  gap: clamp(12px, 1.4vw, 22px);
+  padding-inline: 8px;
+  background: linear-gradient(90deg, transparent, #08203b24 22%, #08203b17 78%, transparent);
+}
+body.treasure-refined .key-row::after {
+  background: linear-gradient(90deg, transparent, #d4ae651d 13%, #d4ae6536 52%, #d4ae651d 87%, transparent);
+}
+body.treasure-refined .key-art { width: 104px; min-width: 104px; filter: drop-shadow(0 3px 6px #0007) drop-shadow(0 0 7px #f7c76520); }
+body.treasure-refined .key-person .name,
+html[dir=ltr] body.treasure-refined .key-person .name {
+  font-size: clamp(23px, 2.1vw, 38px);
+  font-weight: 600;
+  line-height: 1.28;
+  letter-spacing: -.025em;
+  color: #fff6e3;
+}
+body.treasure-refined .key-person .sub { margin-top: 6px; gap: 12px; font-size: 11px; color: #bcb9b0; }
+body.treasure-refined .key-number { font-size: 13px; letter-spacing: .08em; color: #e8c68a; }
+body.treasure-refined .key-count {
+  border-radius: 20px;
+  padding: 4px 10px;
+  font-size: 11px;
+  color: #e5cda3;
+  border-color: #dec08240;
+  background: #05162aca;
+}
+body.treasure-refined .latest-award {
+  height: 37px;
+  min-height: 37px;
+  border-top-color: #e5bc6b40;
+  color: #e5c993;
+  font-size: 12px;
+}
+
+body.treasure-refined .screen-footer { padding-top: 11px; font-size: 10px; color: #bfb8ab; }
+body.treasure-refined .footer-actions { gap: 8px; }
+body.treasure-refined .footer-actions .quiet {
+  background: #031124e6;
+  border-color: #dec08342;
+  color: #dfd4bf;
+  padding: 8px 13px;
+}
+body.treasure-refined .footer-actions .gold-button {
+  padding: 8px 19px;
+  background: linear-gradient(120deg, #f8e6bb, #e0ba73 64%, #ecd19a);
+  box-shadow: 0 4px 17px #e0b15a1e, inset 0 1px 0 #fff6da;
+}
+body.treasure-refined .winner-person h3 { text-shadow: 0 2px 9px #0008, 0 0 24px #e6b75326; }
+body.treasure-refined .winner-person p { color: #ecdfc7; }
+
+@media (max-height: 760px) and (min-width: 851px) {
+  body.treasure-refined .event-screen { padding-top: 12px; padding-bottom: 10px; gap: 7px; }
+  body.treasure-refined .masthead { padding-bottom: 9px; }
+  body.treasure-refined .heading h1,
+  html[dir=ltr] body.treasure-refined .heading h1 { font-size: 39px; margin-top: 4px; padding-bottom: 2px; }
+  html[dir=rtl] body.treasure-refined .heading h1 { font-size: 34px; }
+  body.treasure-refined .heading .event-brandline { font-size: 9px; }
+  body.treasure-refined .infinity-mark { height: 12px; }
+  body.treasure-refined .mode-bar { min-height: 27px; }
+  body.treasure-refined .keys-heading h2 { font-size: 32px; }
+  html[dir=rtl] body.treasure-refined .keys-heading h2 { font-size: 27px; }
+  body.treasure-refined .metrics { padding: 11px 0 12px; margin-bottom: 3px; }
+  body.treasure-refined .metrics strong { font-size: 37px; }
+  body.treasure-refined .metrics span { margin-top: 5px; font-size: 10px; }
+  body.treasure-refined .key-art { width: 90px; min-width: 90px; }
+  body.treasure-refined .key-person .name,
+  html[dir=ltr] body.treasure-refined .key-person .name { font-size: 25px; }
+  body.treasure-refined .key-person .sub { font-size: 10px; margin-top: 4px; }
+  body.treasure-refined .latest-award { height: 30px; min-height: 30px; font-size: 11px; }
+  body.treasure-refined .screen-footer { padding-top: 9px; }
+}
+
+@media (max-width: 1050px) and (min-width: 851px) {
+  body.treasure-refined .stage { grid-template-columns: 44% 56%; }
+  body.treasure-refined .keys-stage { padding-left: 2.6vw; }
+  body.treasure-refined .key-art { width: 80px; min-width: 80px; }
+  body.treasure-refined .key-row { padding-inline: 3px; gap: 10px; }
+  body.treasure-refined .key-person .name,
+  html[dir=ltr] body.treasure-refined .key-person .name { font-size: 23px; }
+  body.treasure-refined .key-count { padding: 3px 7px; font-size: 10px; }
+  body.treasure-refined .metrics { gap: 16px; }
+  body.treasure-refined .metrics strong { font-size: 34px; }
+  body.treasure-refined .metrics span { font-size: 10px; }
+}
+
+@media (max-width: 850px) {
+  body.treasure-refined .event-screen { padding: 18px 20px 16px; gap: 14px; }
+  body.treasure-refined .masthead { grid-template-columns: auto 1fr auto; gap: 12px; }
+  body.treasure-refined .heading h1,
+  html[dir=ltr] body.treasure-refined .heading h1 { font-size: 34px; }
+  html[dir=rtl] body.treasure-refined .heading h1 { font-size: 30px; }
+  body.treasure-refined .heading .event-brandline { font-size: 9px; letter-spacing: .1em; gap: 8px; }
+  body.treasure-refined .heading .event-brandline::before,
+  body.treasure-refined .heading .event-brandline::after { width: 20px; }
+  body.treasure-refined .brand-mark { font-size: 29px; }
+  body.treasure-refined .head-action .quiet { padding: 7px 9px; font-size: 11px; }
+  body.treasure-refined .mode-bar { gap: 8px; }
+  body.treasure-refined #ruleLine { padding: 4px 9px; }
+  body.treasure-refined .stage { grid-template-columns: 1fr; }
+  body.treasure-refined .prize-stage { padding: 0 8px; }
+  body.treasure-refined .prize-stage::after { display: none; }
+  body.treasure-refined .prize-caption { padding-top: 8px; padding-bottom: 18px; }
+  body.treasure-refined .keys-stage { padding: 25px 0 0; }
+  body.treasure-refined .keys-stage::before { inset: 0 -12px; }
+  body.treasure-refined .keys-heading h2 { font-size: 37px; }
+  html[dir=rtl] body.treasure-refined .keys-heading h2 { font-size: 30px; }
+  body.treasure-refined .metrics { padding: 18px 0; gap: 15px; }
+  body.treasure-refined .metrics strong { font-size: 39px; }
+  body.treasure-refined .metrics > div:last-child { margin-inline-start: 0; }
+  body.treasure-refined .metrics span { font-size: 10px; }
+  body.treasure-refined .key-row { padding-inline: 3px; gap: 12px; }
+  body.treasure-refined .key-art { width: 100px; min-width: 100px; }
+  body.treasure-refined .key-person .name,
+  html[dir=ltr] body.treasure-refined .key-person .name { font-size: 25px; }
+  body.treasure-refined .key-person .sub { gap: 8px; font-size: 10px; }
+  body.treasure-refined .footer-actions .quiet,
+  body.treasure-refined .footer-actions .gold-button { padding: 11px 12px; }
+  body.treasure-refined .screen-footer { font-size: 11px; }
+}
+
+@media (max-width: 600px) {
+  body.treasure-refined .masthead {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: 'brand actions' 'heading heading';
+    row-gap: 15px;
+  }
+  body.treasure-refined .heading h1,
+  html[dir=ltr] body.treasure-refined .heading h1 { font-size: clamp(34px, 9.2vw, 44px); }
+  html[dir=rtl] body.treasure-refined .heading h1 { font-size: clamp(32px, 8.4vw, 40px); }
+  body.treasure-refined .heading .event-brandline { font-size: 10px; letter-spacing: .11em; }
+  body.treasure-refined .infinity-mark { margin-top: 3px; width: 85px; }
+  body.treasure-refined .mode-badge { font-size: 9px; padding: 4px 8px; }
+  body.treasure-refined #ruleLine { font-size: 11px; }
+  body.treasure-refined .metrics { gap: 10px; }
+  body.treasure-refined .metrics strong { font-size: clamp(29px, 8.1vw, 39px); }
+  body.treasure-refined .metrics span { font-size: 9px; }
+  body.treasure-refined .key-art { width: 78px; min-width: 78px; }
+  body.treasure-refined .key-person .name,
+  html[dir=ltr] body.treasure-refined .key-person .name { font-size: 23px; }
+  body.treasure-refined .key-count { font-size: 10px; padding: 3px 7px; }
+  body.treasure-refined .key-row { gap: 10px; }
+  body.treasure-refined .key-person .sub { gap: 7px; }
+}
+
+/* Place the lettering on the navy front, below the domed lid and its clasp. */
+body.treasure-refined .chest-copy {
+  top: 57%;
+  left: 46%;
+  width: min(74%, 150cqh);
+  transform: translateX(-50%);
+  text-shadow: 0 2px 6px #000b;
+}
+body.treasure-refined .chest-card { container-type: size; }
+html[dir] body.treasure-refined .chest-card .chest-copy .chest-label {
+  font-size: clamp(18px, min(6.7cqw, 15cqh), 43px);
+  line-height: 1.04;
+}
+body.treasure-refined .case-number { display: none; }
+body.treasure-refined .chest-copy .chest-meta {
+  color: #e8cfa1;
+  font-size: clamp(10px, .75vw, 13px);
+  margin-top: 6px;
+}
+body.treasure-refined .chest-result { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.treasure-refined .chest-winner {
+  top: 73%;
+  bottom: auto;
+  left: 9%;
+  right: 17%;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  color: #f0d7a6;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.treasure-refined .case-open { transform: scale(.99); }
+body.treasure-refined .is-open .case-open,
+body.treasure-refined .luxury-chest-art.is-open .case-open { transform: scale(1); }
+body.treasure-refined .is-open .case-closed,
+body.treasure-refined .luxury-chest-art.is-open .case-closed { transform: scale(1); }
+body.treasure-refined .winner-chest { margin-top: 16px; }
+@media (max-width: 480px) {
+  body.treasure-refined .chest-copy .chest-meta { font-size: 9px; margin-top: 4px; }
+  body.treasure-refined .chest-winner { font-size: 10px; }
+}
+
+/* Definite, shrinkable mobile grid tracks prevent the artwork's intrinsic
+   aspect ratio from widening every row of the event screen. */
+@media (max-width: 850px) {
+  body.treasure-refined .event-screen {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body.treasure-refined .event-screen > *,
+  body.treasure-refined .masthead > *,
+  body.treasure-refined .stage > *,
+  body.treasure-refined .prize-stage > *,
+  body.treasure-refined .keys-stage > *,
+  body.treasure-refined .mode-bar > *,
+  body.treasure-refined .footer-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+  body.treasure-refined .stage,
+  body.treasure-refined .prize-stage { grid-template-columns: minmax(0, 1fr); }
+  body.treasure-refined .masthead { grid-template-columns: auto minmax(0, 1fr) auto; }
+  body.treasure-refined .footer-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body.treasure-refined .head-action { flex-wrap: wrap; justify-content: flex-end; }
+  body.treasure-refined .mode-badge { white-space: normal; }
+}
+@media (max-width: 600px) {
+  body.treasure-refined .masthead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

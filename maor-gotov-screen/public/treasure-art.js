@@ -10,8 +10,8 @@
     var style = variant === 'gold' ? 'gold' : 'sapphire';
     return '<div class="luxury-chest-art luxury-chest-art--' + style + '" aria-hidden="true">' +
       '<span class="case-aura"></span>' +
-      '<img class="case-render case-closed" src="treasure-case-closed.png" width="2048" height="1024" alt="" decoding="async" draggable="false">' +
-      '<img class="case-render case-open" src="treasure-case-open.png" width="2048" height="1024" alt="" decoding="async" draggable="false">' +
+      '<img class="case-render case-closed" src="treasure-dome-closed.png" width="1774" height="887" alt="" decoding="async" draggable="false">' +
+      '<img class="case-render case-open" src="treasure-dome-open.png" width="1774" height="887" alt="" decoding="async" draggable="false">' +
       '</div>';
   }
   function prizeIcon(id) {
