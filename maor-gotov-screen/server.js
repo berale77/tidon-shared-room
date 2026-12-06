@@ -99,6 +99,15 @@ async function scrape() {
       status: 'ok',
       error: null
     };
+    if(!excelVerified){
+      const donors=listForExcel(),cfg={changes:[],extra:[],view:'מפת תרומות',mode:'פעילים',roll:'רגילה',names:'מוסתרים'};
+      try{
+        const projection=buildEvent(cfg,donors);
+        console.log('[Excel ready]',projection.count,projection.total,'privacy',projection.rows.every(d=>d.name===anonymous),
+          digest(JSON.stringify(donors.map(d=>JSON.stringify([d.name,d.amount])).sort())).slice(0,24));
+        excelVerified=true;
+      }catch{console.error('[Excel ready] incompatible source')}
+    }
     failures = 0;
     console.log('[GOTOV sync]',snapshot.updatedAt,snapshot.count,'rows in',Date.now()-started,'ms');
   } catch (error) {
@@ -131,6 +140,95 @@ app.get('/api/donations', (req, res) => {
 });
 app.get('/healthz', (_req, res) => res.status(snapshot.rows.length ? 200 : 503).json({ status: snapshot.status, count: snapshot.count }));
 
+// Excel controls only the separate event screen. The public feed and raffle are unchanged.
+const crypto = require('node:crypto');
+const digest = v=>crypto.createHash('sha256').update(v).digest('hex');
+const operatorHash='5da65736f28de13057003c18c96bfb59e3038cc2b0fc45926fdb2c49f40bf1b4';
+function listForExcel() {
+ const seen = new Map();
+ return snapshot.rows.map(({name,amount,date})=>{
+  const key=JSON.stringify([SOURCE_URL,name,amount,date]);
+  const occ=(seen.get(key)||0)+1;seen.set(key,occ);
+  return {id:'M'+digest(key+'#'+occ).slice(0,14),name,amount,date};
+ });
+}
+function gate(req,res,next){
+ res.set('Cache-Control','no-store');
+ if (digest(req.get('X-Maor-Key')||'')!==operatorHash) return res.sendStatus(403);
+ next();
+}
+const rooms=new Map(); let excelVerified=false;
+const anonymous='Анонимно';
+function buildEvent(cfg,source){
+ const choices=(s,a)=>{if(!a.includes(s))throw Error('בחירה לא תקינה');return s};
+ const amount=n=>{if(!Number.isSafeInteger(n)||n<1||n>1e9)throw Error('הסכום חייב להיות מספר שלם וחיובי');return n};
+ function nameFor(name){
+  if(typeof name!=='string'||name.length>80||/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/.test(name))throw Error('בדוק את השם להקרנה');
+  return !name.trim()||/аноним|anonymous|אנונימ|@|\d[\d ()-]{7}/i.test(name)?anonymous:name.trim();
+ }
+ const poster=choices(cfg.view,['כרזה','מפת תרומות'])==='כרזה';
+ const hiddenNames=choices(cfg.names,['מוסתרים','גלויים'])==='מוסתרים';
+ const rollMs={'רגילה':3800,'איטית':6800,'עצירה':0}[choices(cfg.roll,['רגילה','איטית','עצירה'])];
+ const raw=choices(cfg.mode,['פעילים','מקור בלבד'])==='מקור בלבד';
+ if(!Array.isArray(cfg.changes)||cfg.changes.length>500||!Array.isArray(cfg.extra)||cfg.extra.length>100)throw Error('רשימה לא תקינה');
+ const ids=new Set(source.map(d=>d.id)),changes=new Map();
+ if(!raw) for(const d of cfg.changes){
+   if(!ids.has(d.id)||changes.has(d.id))throw Error('תיקון עם מזהה חסר או כפול');
+   choices(d.mode,['','להציג','להסתיר','אנונימי']);
+   if(d.amount!=null)amount(d.amount);
+   changes.set(d.id,d);
+ }
+ const rows=[];
+ for(const item of source){
+   const d=changes.get(item.id)||{};
+   if(d.mode==='להסתיר')continue;
+   const name=hiddenNames||d.mode==='אנונימי'||nameFor(item.name)===anonymous?anonymous:nameFor(d.name||item.name);
+   rows.push({name,amount:d.amount??item.amount});
+ }
+ if(!raw)for(const d of cfg.extra) rows.push({name:hiddenNames?anonymous:nameFor(d.name),amount:amount(d.amount)});
+ return {source:SOURCE_URL,status:snapshot.status,updatedAt:snapshot.updatedAt,
+   rollMs,poster,hiddenNames,edited:!raw&&(changes.size+cfg.extra.length)>0,
+   rows,count:rows.length,total:rows.reduce((n,r)=>n+r.amount,0)};
+}
+app.get('/api/excel/source',gate,(_req,res)=>{
+ lastViewer=Date.now();
+ if(!snapshot.rows.length)return res.status(503).send('Waiting for GOTOV');
+ const rows=listForExcel();
+ if(_req.get('X-Maor-Format')==='text'){
+   const words=[SOURCE_URL,snapshot.status,snapshot.updatedAt,rows.length,snapshot.total];
+   return res.type('text/plain').send([words.join('\t'),...rows.map(({id,name,amount})=>[id,amount,encodeURIComponent(name)].join('\t'))].join('\n'));
+ }
+ res.json({source:SOURCE_URL,rows,updatedAt:snapshot.updatedAt,status:snapshot.status});
+});
+app.post('/api/excel/publish',gate,express.json({limit:'240kb'}),(req,res)=>{
+ lastViewer=Date.now();
+ const cfg=req.body;
+ if(!/^[a-f0-9]{32}$/.test(cfg.room||'')||cfg.source!==SOURCE_URL)return res.sendStatus(400);
+ if(!snapshot.rows.length)return res.status(503).json({error:'ממתין לטעינה מ־GOTOV'});
+ if(!rooms.has(cfg.room)&&rooms.size>=20)return res.sendStatus(429);
+ const source=listForExcel();
+ if (!Array.isArray(cfg.ids)||cfg.ids.length!==source.length||JSON.stringify(cfg.ids.slice().sort())!==JSON.stringify(source.map(x=>x.id).sort()))return res.status(409).json({error:'יש לרענן את נתוני המקור באקסל'});
+ try{
+  const payload=buildEvent(cfg,source);
+  if(payload.total!==cfg.total)throw Error('הסכום באקסל שונה מהסכום המחושב');
+  const prev=rooms.get(cfg.room),revision=digest(JSON.stringify(payload));
+  rooms.set(cfg.room,{payload,revision,time:Date.now(),seen:prev?.seen||0});
+  res.json({count:payload.count,total:payload.total,viewing:!!prev&&Date.now()-prev.seen<12000});
+ }catch(e){res.status(422).json({error:e.message})}
+});
+app.get('/api/excel/view',(req,res)=>{
+ res.set('Cache-Control','no-store');
+ const room=rooms.get(req.get('X-Maor-Room'));
+ if(!room||Date.now()-room.time>25000)return res.status(204).end();
+ room.seen=Date.now();
+ if(req.get('X-Maor-Revision')===room.revision)return res.json({same:true});
+ if(room.payload.poster)return res.json({...room.payload,rows:[],count:0,total:0,revision:room.revision});
+ res.json({...room.payload,revision:room.revision});
+});
+setInterval(()=>{for(const [k,r] of rooms)if(Date.now()-r.time>120000)rooms.delete(k)},30000).unref();
+
+app.get('/event',(_req,res)=>{res.set({'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});const html=require('node:fs').readFileSync(path.join(__dirname,'public/index.html'),'utf8');
+if(!html.includes('draw();sync();'))return res.sendStatus(503);res.type('html').send(html.replace('/3800,order.length','/pace,order.length').replace('draw();sync();',()=>"const room=location.hash.slice(1);\nlet revision='',pace=3800;\nconst cover=document.createElement('div');\ncover.style.cssText='position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#05162f';\ncover.innerHTML='<div class=\"flash-art\" style=\"width:min(100vw,205vh)\"></div>';\nconst label=document.createElement('span');label.style.cssText='position:absolute;bottom:1em;color:#ffe19a';cover.append(label);\ndocument.body.append(cover);cover.ondblclick=()=>$('full').click();\n$('names').removeAttribute('title');$('names').hidden=true;\nreel.onclick=null;reel.onkeydown=null;reel.removeAttribute('role');reel.removeAttribute('title');reel.style.cursor='auto';\ndocument.querySelector('.raffle-link')?.remove();\nfunction standby(msg){document.querySelector('main').inert=true;cover.style.display='grid';label.textContent=msg}\nlet lastSeen=0;\nasync function eventPoll(){\n const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),8000);\n try{\n   const res=await fetch('/api/excel/view',{headers:{'X-Maor-Room':room,'X-Maor-Revision':revision},signal:controller.signal,cache:'no-store'});\n   if(!res.ok||res.status===204)throw Error();\n   const d=await res.json();\n   lastSeen=performance.now();\n   if(d.same)return;\n   if(d.source!==$('campaign').href||d.rows.length!==d.count||d.total!==d.rows.reduce((n,r)=>n+r.amount,0))throw Error();\n   const old=previous;\n   previous=d;\n   hidden=d.hiddenNames;paused=d.rollMs===0;pace=d.rollMs||3800;\n   $('total').textContent=fmt(d.total);$('count').textContent=d.count;\n   document.querySelector('.stats .kicker').textContent=d.edited?'На экране':'Собрано';\n   if(!d.count){order=[];tiles.clear();board.replaceChildren();reel.style.visibility='hidden'}\n   else{reel.style.visibility='visible';if(!old||JSON.stringify(d.rows)!==JSON.stringify(old.rows))draw()}\n   const fresh=d.status==='ok'&&(Date.parse(res.headers.get('Date'))-Date.parse(d.updatedAt))<120000;\n   $('status').classList.toggle('warn',!fresh);\n   $('status').textContent='Excel · '+(d.edited?'с правками':'GOTOV')+(fresh?'':' · GOTOV без связи');\n   if(d.poster)standby('');else {document.querySelector('main').inert=false;cover.style.display='none'};\n   if(old&&!d.poster&&!old.poster&&d.count>old.count&&d.total>old.total)celebrate(d.total-old.total);\n   revision=d.revision;\n }catch{\n   revision='';\n   if(!previous||performance.now()-lastSeen>12000)standby('Ожидаем связь с Excel');\n }finally{clearTimeout(timer);setTimeout(eventPoll,1750)}\n}\nif(/^[a-f0-9]{32}$/.test(room)){standby('Подключение к Excel…');eventPoll()}\nelse standby('Откройте ссылку на экран из Excel');\nwindow.addEventListener('hashchange',()=>location.reload());\n"));});
 app.listen(PORT, () => {
   console.log(`MAOR screen listening on ${PORT}`);
   scrape();
