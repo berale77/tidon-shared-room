@@ -10391,11 +10391,11 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
         const data=ctx.getImageData(0,0,canvas.width,canvas.height);
         if(enhance)improve(data.data,canvas.width,canvas.height);
         for(const hit of scanPixels(data.data,canvas.width,canvas.height,live?4:10,enhance))add(hit.id,hit.quad.map(p=>[(x+p[0]*w/canvas.width)/W,(y+p[1]*h/canvas.height)/H]));
-        progress((i+1)/jobs.length);
+        progress((i+1)/jobs.length,[...hits.values()]);
         if(hits.size===allowed.size||(live&&i>=1&&performance.now()-start>650))break;
         if(i+1<jobs.length&&(live||i%3===0))await new Promise(r=>setTimeout(r,0));
       }
-      progress(1);return [...hits.values()];
+      progress(1,[...hits.values()]);return [...hits.values()];
     }finally{canvas.width=canvas.height=1;}
   };
   window.TIDON_QR_SCANNER_VERSION='locked-qr-v3';
@@ -10720,4 +10720,73 @@ const prev=render;render=function(){const v=prev.apply(this,arguments);controls(
  }
  const original=render;render=function(){const value=original.apply(this,arguments);try{decorate();}catch(e){console.warn('Tidon broadcast decoration',e);}return value;};
  window.TIDON_BROADCAST_VERSION='tv-show-v1';try{decorate();}catch(e){console.warn('Tidon broadcast decoration',e);}
+})();
+
+
+;(function liveStudio(){
+ const params=new URLSearchParams(location.search);if(params.has('room')||params.has('scan'))return;
+ const main=document.getElementById('main');if(!main)return;
+ const tr=(he,ru)=>document.documentElement.lang==='ru'?ru:he;
+ const style=document.createElement('style');style.textContent=`
+#tidonLiveChart{--chart-gold:#ffe28c;position:relative;isolation:isolate;overflow:hidden;padding:clamp(12px,2.1vw,25px);margin:14px 0;border-radius:22px;border:1px solid #9deee235;background:radial-gradient(ellipse at 50% 0%,#25475c,#1d1b36 75%);box-shadow:0 12px 35px #0004;color:#fff}
+#tidonLiveChart .lc-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#tidonLiveChart .lc-heading{margin:0;font-size:clamp(16px,2vw,27px);font-weight:900;color:#b1f5ea}
+#tidonLiveChart .lc-total{font-weight:900;font-size:clamp(22px,3vw,42px);line-height:1.1;direction:ltr;white-space:nowrap;font-variant-numeric:tabular-nums}
+#tidonLiveChart .lc-total small{font-size:.43em;font-weight:600;color:#c1cada}
+#tidonLiveChart .lc-meter{height:6px;border-radius:8px;overflow:hidden;background:#ffffff16;margin:9px 0 15px;direction:ltr}
+#tidonLiveChart .lc-meter i{display:block;width:0;height:100%;background:linear-gradient(90deg,#57b4f1,#86f5b5);border-radius:8px;transition:width .38s cubic-bezier(.15,.8,.2,1)}
+#tidonLiveChart .lc-cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(7px,1.4vw,16px);direction:ltr}
+#tidonLiveChart .lc-col{display:flex;flex-direction:column;align-items:center;min-width:0;padding:10px 6px;border-radius:15px;background:#ffffff08;border:1px solid #ffffff16}
+#tidonLiveChart .lc-chart{width:min(84%,150px);height:clamp(74px,13vh,165px);display:flex;align-items:flex-end;position:relative;border-radius:9px;background:repeating-linear-gradient(to top,#ffffff16 0 1px,transparent 1px 25%);border-bottom:1px solid #fff4}
+#tidonLiveChart .lc-fill{width:100%;height:0;border-radius:9px 9px 2px 2px;background:linear-gradient(0deg,var(--lc-dark),var(--lc-color));box-shadow:0 0 16px var(--lc-shadow);transition:height .48s cubic-bezier(.2,.8,.2,1);position:relative;overflow:hidden}
+#tidonLiveChart .lc-fill:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,#fff5 50%,transparent 70%);transform:translateX(-130%);animation:lcShine 4s infinite}
+#tidonLiveChart .lc-number{font-variant-numeric:tabular-nums;font-weight:900;font-size:clamp(22px,3.8vw,48px);line-height:1.15;color:var(--lc-color)}
+#tidonLiveChart .lc-label{font-size:clamp(11px,1.4vw,18px);font-weight:700;line-height:1.25;min-height:2.5em;text-align:center;overflow-wrap:anywhere;direction:auto}
+#tidonLiveChart .lc-percent{font-size:12px;color:#c9cbe0}
+#tidonLiveChart .lc-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:12px;color:#c4cce1;margin-top:12px}
+#tidonLiveChart .lc-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#74edb4;margin-inline-end:7px;box-shadow:0 0 8px #74edb480}
+#tidonLiveChart .lc-pop{animation:lcPop .32s ease-out}
+@keyframes lcShine{0%,55%{transform:translateX(-130%)}85%,100%{transform:translateX(130%)}}
+@keyframes lcPop{50%{transform:scale(1.13)}}
+@media(prefers-reduced-motion:reduce){#tidonLiveChart *{animation:none!important;transition:none!important}}
+@media print{#tidonLiveChart{display:none!important}}
+`;document.head.append(style);
+ let panel=null,roundKey='',partial=null,progress=0,previous=null;
+ function node(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
+ function state(){const r=active();if(S.page!=='game'||!r||!['photo','scan','review'].includes(r.phase))return null;return r;}
+ function key(r){return r.key+':'+r.round+':'+r.deadline;}
+ function summarize(r,votes){const counts=[0,0,0];for(const p of r.people){const v=votes?.[p.id];if(Number.isInteger(v)&&v>=1&&v<=3)counts[v-1]++;}return {counts,total:r.people.length,received:counts.reduce((x,y)=>x+y,0)};}
+ function build(r){
+  const n=node('section');n.id='tidonLiveChart';n.setAttribute('aria-label',tr('תשובות בזמן אמת','Ответы в реальном времени'));
+  const head=node('div','lc-header'),heading=node('h2','lc-heading'),total=node('div','lc-total');head.append(heading,total);
+  const meter=node('div','lc-meter');meter.append(node('i'));
+  const cols=node('div','lc-cols'),colors=[['#8dc6ff','#2562b9','#4f9ef83b'],['#85f6b6','#169065','#54dba73b'],['#ffa7ac','#bc384f','#fd75853b']];
+  for(let i=0;i<3;i++){const col=node('div','lc-col');col.style.setProperty('--lc-color',colors[i][0]);col.style.setProperty('--lc-dark',colors[i][1]);col.style.setProperty('--lc-shadow',colors[i][2]);const num=node('div','lc-number','0'),chart=node('div','lc-chart');chart.append(node('i','lc-fill'));col.append(num,chart,node('div','lc-label'),node('span','lc-percent','0%'));cols.append(col);}
+  const foot=node('div','lc-foot'),left=node('span');left.append(node('i','lc-dot'),node('span','lc-state'));foot.append(left,node('span','lc-wait'));
+  n.append(head,meter,cols,foot);return n;
+ }
+ function text(n,v){if(n&&n.textContent!==v)n.textContent=v;}
+ function mount(){
+  const r=state();if(!r){panel?.remove();panel=null;roundKey='';partial=null;progress=0;previous=null;return;}
+  const k=key(r);if(k!==roundKey){panel?.remove();panel=null;roundKey=k;partial=null;progress=0;previous=null;}
+  if(!panel)panel=build(r);
+  if(!main.contains(panel)){const anchor=main.querySelector('.qstage,.pageIntro,.gameTop');if(anchor)anchor.after(panel);else main.prepend(panel);}
+  const votes=r.phase==='scan'?(partial||{}):r.draft;
+  const {counts,total,received}=summarize(r,votes),q=r.questions[r.round];
+  text(panel.querySelector('.lc-heading'),tr('תוצאות בשידור חי','Ответы в прямом эфире'));
+  text(panel.querySelector('.lc-total'),received+' / '+total);
+  panel.querySelector('.lc-meter i').style.width=(total?received/total*100:0)+'%';
+  panel.querySelectorAll('.lc-col').forEach((col,i)=>{const count=counts[i],num=col.querySelector('.lc-number'),pct=total?Math.round(count/total*100):0;text(num,String(count));text(col.querySelector('.lc-label'),(i+1)+' · '+q.answers[i]);text(col.querySelector('.lc-percent'),pct+'%');col.querySelector('.lc-fill').style.height=(total?count/total*100:0)+'%';if(previous&&previous[i]!==count&&num.animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches)num.animate([{transform:'scale(1)'},{transform:'scale(1.13)'},{transform:'scale(1)'}],{duration:320});});
+  text(panel.querySelector('.lc-state'),r.phase==='scan'?tr('מפענח תמונה · ','Распознавание · ')+Math.round(progress*100)+'%':tr('מתעדכן בזמן אמת','Обновляется в реальном времени'));
+  text(panel.querySelector('.lc-wait'),tr('נותרו לקליטה: ','Осталось: ')+(total-received));
+  previous=counts;
+ }
+ const oldRecognize=recognize;recognize=async function(source,callback=()=>{},options={}){
+  const r=state(),local=!!r&&r.phase==='scan'&&!options.live,token=local?key(r):'';
+  return oldRecognize.call(this,source,(p,hits)=>{callback(p,hits);if(local&&state()===r&&key(r)===token&&r.phase==='scan'&&Array.isArray(hits)){if(roundKey!==token)mount();partial=readVotes(hits,r.people);progress=p;mount();}},options);
+ };
+ const oldRender=render;render=function(){const value=oldRender.apply(this,arguments);try{mount();}catch(e){console.warn('Live chart',e);}return value;};
+ const oldVote=actions.vote;actions.vote=function(){const value=oldVote.apply(this,arguments);try{mount();}catch{}return value;};
+ // In shared mode, incoming vote batches already invoke render; preserve the chart DOM to animate from its previous values.
+ window.TIDON_LIVE_CHART_VERSION='live-chart-v1';try{mount();}catch{}
 })();
