@@ -12,7 +12,19 @@
       '<span class="case-aura"></span>' +
       '<img class="case-render case-closed" src="treasure-dome-closed.png" width="1774" height="887" alt="" decoding="async" draggable="false">' +
       '<img class="case-render case-open" src="treasure-dome-open.png" width="1774" height="887" alt="" decoding="async" draggable="false">' +
+      chestSparkles(id) +
       '</div>';
+  }
+  function chestSparkles(id) {
+    var u = instanceId('glints', id);
+    var phase = String(id).indexOf('menorah') >= 0 ? 2.7 : String(id).indexOf('extra') >= 0 ? 5.4 : 0;
+    var points = [[427, 92, 0.7, 9.1], [1320, 39, 3.2, 10.3], [1468, 356, 5.4, 8.7], [833, 285, 6.8, 11.2], [257, 748, 2.1, 10.7], [1430, 792, 7.6, 9.8]];
+    return '<svg class="chest-sparkles" viewBox="0 0 1774 887" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false" style="--chest-phase:-' + (phase + 2.4) + 's">' +
+      '<defs><linearGradient id="' + u + '-shine"><stop stop-color="#ffdd94" stop-opacity="0"/><stop offset=".42" stop-color="#ffe9b6" stop-opacity=".2"/><stop offset=".5" stop-color="#fff9e3"/><stop offset=".58" stop-color="#ffe9b6" stop-opacity=".2"/><stop offset="1" stop-color="#ffdd94" stop-opacity="0"/></linearGradient>' +
+      '<clipPath id="' + u + '-lid"><path d="M113 308Q133 95 310 70H1490Q1612 84 1660 269L1498 312Z"/><path d="M120 734H1510V750H120Z"/></clipPath></defs>' +
+      '<g class="case-sheen-wrap" clip-path="url(#' + u + '-lid)"><rect class="case-sheen" x="-250" y="0" width="230" height="820" fill="url(#' + u + '-shine)"/></g>' +
+      points.map(function (p) { return '<g transform="translate(' + p[0] + ' ' + p[1] + ')"><g class="case-glint" style="--glint-delay:-' + (p[2] + phase).toFixed(1) + 's;--glint-cycle:' + p[3] + 's"><path d="M0-23 3-4 23 0 3 4 0 23-3 4-23 0-3-4Z" fill="#fff2ca"/><circle r="3" fill="#fffdf2"/></g></g>'; }).join('') +
+      '</svg>';
   }
   function prizeIcon(id) {
     var path = id === 'flight'

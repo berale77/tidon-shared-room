@@ -380,3 +380,44 @@ body.treasure-refined .winner-chest { margin-top: 16px; }
 @media (max-width: 600px) {
   body.treasure-refined .masthead { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Small, staggered reflections stay on the chest's metalwork. */
+body.treasure-refined .chest-sparkles {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+body.treasure-refined .case-glint {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  filter: drop-shadow(0 0 9px #ffd984b3);
+  animation: chestGoldTwinkle var(--glint-cycle, 10s) ease-in-out infinite;
+  animation-delay: var(--glint-delay, 0s);
+}
+body.treasure-refined .case-sheen {
+  opacity: 0;
+  animation: chestGoldSheen 11s ease-in-out infinite;
+  animation-delay: var(--chest-phase, 0s);
+}
+body.treasure-refined .is-open .case-sheen-wrap { opacity: 0; }
+body.treasure-refined.motion-paused .case-glint,
+body.treasure-refined.motion-paused .case-sheen { animation-play-state: paused; }
+@keyframes chestGoldTwinkle {
+  0%, 62%, 87%, 100% { opacity: 0; transform: scale(.2) rotate(-8deg); }
+  72% { opacity: .9; transform: scale(1) rotate(4deg); }
+  79% { opacity: .25; transform: scale(.55) rotate(12deg); }
+}
+@keyframes chestGoldSheen {
+  0%, 50% { opacity: 0; transform: translateX(0) skewX(-18deg); }
+  55% { opacity: .22; }
+  76% { opacity: .22; transform: translateX(2350px) skewX(-18deg); }
+  79%, 100% { opacity: 0; transform: translateX(2350px) skewX(-18deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.treasure-refined .chest-sparkles { display: none; }
+}
