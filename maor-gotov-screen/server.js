@@ -4,7 +4,11 @@ const path = require('path');
 
 const PORT = Number(process.env.PORT || 3000);
 const SOURCE_URL = 'https://gotov.org/charity/maor-kaparot';
-const REFRESH_MS = Math.max(60_000, Number(process.env.REFRESH_MS || 120_000));
+const ACTIVE_MS = 30_000;
+const IDLE_MS = Math.max(120_000, Number(process.env.REFRESH_MS) || 120_000);
+let lastViewer = 0, started = 0, retryAfter = 0, failures = 0;
+let browser, browserRuns = 0;
+const waiting = new Set();
 
 let snapshot = {
   source: SOURCE_URL,
@@ -22,17 +26,23 @@ const normalize = value => String(value || '').replace(/\u00a0/g, ' ').replace(/
 async function scrape() {
   if (scraping) return;
   scraping = true;
-  let browser;
+  started = Date.now();
+  let page;
   try {
-    browser = await puppeteer.launch({
+    if (!browser?.connected) browser = await puppeteer.launch({
       headless: true,
       ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--blink-settings=imagesEnabled=false']
     });
-    const page = await browser.newPage();
+    page = await browser.newPage();
     await page.setViewport({ width: 1365, height: 1000 });
     await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36 MAOR-public-display/1.0');
-    await page.goto(SOURCE_URL, { waitUntil: 'networkidle2', timeout: 90_000 });
+    const response = await page.goto(SOURCE_URL, { waitUntil: 'networkidle2', timeout: 60_000 });
+    if (!response?.ok()) {
+      const delay = response?.headers()['retry-after'];
+      if (delay) retryAfter = Number.isFinite(+delay) ? Date.now() + Number(delay)*1000 : Date.parse(delay)||0;
+      throw new Error('Campaign HTTP '+response?.status());
+    }
 
     // GOTOV hydrates the public donation feed after the first interaction.
     await page.evaluate(() => {
@@ -81,16 +91,16 @@ async function scrape() {
       }
       const pageText = clean(document.body.innerText);
       const countMatch = pageText.match(/Пожертвований\s*[—-]\s*(\d+)/);
-      return { rows, count: countMatch ? Number(countMatch[1]) : rows.length };
+      return { rows, count: countMatch ? Number(countMatch[1]) : null };
     });
 
     const rows = result.rows.map(row => ({
-      name: /Анонимный пользователь/i.test(normalize(row.name)) ? 'Анонимный даритель' : normalize(row.name),
+      name: /аноним|anonymous|אנונימ|@|^\+?[\d\s()-]{8,}$/i.test(normalize(row.name)) ? 'Анонимный даритель' : normalize(row.name),
       amount: Number(row.amount),
       date: row.date
     }));
     if (!rows.length) throw new Error('Public donation list was empty');
-    if (result.count && rows.length < result.count) throw new Error(`Loaded ${rows.length} of ${result.count} public donations`);
+    if (rows.length !== result.count || rows.some(r=>!Number.isSafeInteger(r.amount)||r.amount<=0)) throw new Error(`Loaded ${rows.length} of ${result.count} public donations`);
 
     snapshot = {
       source: SOURCE_URL,
@@ -101,26 +111,43 @@ async function scrape() {
       status: 'ok',
       error: null
     };
+    failures = 0;
+    console.log('[GOTOV sync]',snapshot.updatedAt,snapshot.count,'rows in',Date.now()-started,'ms');
   } catch (error) {
-    snapshot = { ...snapshot, status: snapshot.rows.length ? 'stale' : 'error', error: error.message };
+    retryAfter = Math.max(retryAfter, Date.now()+Math.min(900_000, 30_000*2**failures++));
+    snapshot = { ...snapshot, status: snapshot.rows.length ? 'stale' : 'error', error: 'Source unavailable' };
     console.error('[GOTOV sync]', error.message);
   } finally {
-    if (browser) await browser.close().catch(() => {});
+    for (const notify of waiting) notify();
+    if (page) await page.close().catch(()=>{});
+    if (browser && (failures || ++browserRuns >= 12 || Date.now()-lastViewer>70_000)) {
+      await browser.close().catch(() => {});
+      browser = null; browserRuns = 0;
+    }
     scraping = false;
   }
 }
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
-app.get('/api/donations', (_req, res) => {
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: 0 }));
+app.get('/api/donations', (req, res) => {
+  lastViewer = Date.now();
   res.set('Cache-Control', 'no-store');
-  res.json(snapshot);
+  if (req.query.since !== (snapshot.updatedAt || 'starting') || req.query.state !== snapshot.status || waiting.size >= 500) return res.json(snapshot);
+  const cleanup = () => {clearTimeout(timer); waiting.delete(notify)};
+  const notify = () => {cleanup(); res.json(snapshot)};
+  const timer = setTimeout(()=>{cleanup(); res.status(204).end()},17_000);
+  waiting.add(notify);
+  res.once('close',cleanup);
 });
 app.get('/healthz', (_req, res) => res.status(snapshot.rows.length ? 200 : 503).json({ status: snapshot.status, count: snapshot.count }));
 
 app.listen(PORT, () => {
   console.log(`MAOR screen listening on ${PORT}`);
   scrape();
-  setInterval(scrape, REFRESH_MS).unref();
+  setInterval(()=>{
+    const now = Date.now();
+    if (now>=retryAfter && now-started>=(now-lastViewer<70_000 ? ACTIVE_MS : IDLE_MS)) scrape();
+  },1000).unref();
 });
