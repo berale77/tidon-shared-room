@@ -10,9 +10,11 @@
   let mounted = false, paused = false, frame = 0, last = 0, lastPaint = 0;
   let clock = 0, awardClock = 0, entranceClock = 0, revealClock = 0;
   let activeAward = null, queue = [], revealPhase = '', paints = 0;
+  let dramaPhase = 'idle', dramaProgress = 0, dramaClock = 0, dramaStrength = 0, dramaTarget = 0;
   let canvas, ctx, ambientHost, winnerScene, awardEl, awardKey, awardName, awardHeading, awardDetail, awardDemo, awardKeyId;
+  let awardCanvas, awardCtx;
   let width = 0, height = 0, dpr = 1, prizeBox = null, heroBox = null, observer;
-  const particles = Array.from({ length: 52 }, (_, i) => ({
+  const particles = Array.from({ length: 72 }, (_, i) => ({
     x: ((i * 73 + 19) % 211) / 211,
     y: ((i * 47 + 11) % 173) / 173,
     size: .65 + (i % 5) * .28,
@@ -20,6 +22,21 @@
     phase: i * 1.618,
     flare: i % 13 === 0
   }));
+  /* Deterministic decorative points follow the existing key art's bow, stem and teeth.
+     These are visual particles only and never participate in a raffle selection. */
+  const keyOutline = [];
+  for (let i = 0; i < 44; i++) {
+    const a = i / 44 * TAU;
+    keyOutline.push([35 + Math.cos(a) * 26, 33 + Math.sin(a) * 26]);
+  }
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * TAU;
+    keyOutline.push([35 + Math.cos(a) * 17, 33 + Math.sin(a) * 17]);
+  }
+  for (let i = 0; i < 30; i++) keyOutline.push([60 + (i % 15) / 14 * 108, i < 15 ? 28 : 40]);
+  [[143,40,143,53],[143,53,152,53],[152,53,152,40],[164,40,164,50],[164,50,174,50],[174,50,174,27]].forEach(line => {
+    for (let i = 0; i < 4; i++) keyOutline.push([line[0] + (line[2] - line[0]) * i / 3, line[1] + (line[3] - line[1]) * i / 3]);
+  });
 
   function make(tag, className, parent) {
     const el = doc.createElement(tag);
@@ -40,6 +57,10 @@
       '<stop stop-color="#6c4521"/><stop offset=".18" stop-color="#d6a64f"/><stop offset=".32" stop-color="#fff5ce"/>' +
       '<stop offset=".47" stop-color="#a57734"/><stop offset=".66" stop-color="#e5b961"/><stop offset=".79" stop-color="#fff7df"/>' +
       '<stop offset="1" stop-color="#a56d2c"/></linearGradient></defs>' +
+      '<g class="gala-medallion-facets" fill="none" stroke="url(#' + prefix + '-metal)">' +
+      '<path d="M300 24 576 300 300 576 24 300Z" stroke-width=".8" opacity=".3"/>' +
+      '<path d="M300 44 556 300 300 556 44 300Z" stroke-width=".55" opacity=".2"/>' +
+      '<path d="M300 24 335 92 508 265 576 300 506 280 321 95Z M24 300 92 334 265 508 300 576 277 506 93 322Z" fill="#f3d9a8" stroke="none" opacity=".055"/></g>' +
       '<g class="gala-orbit gala-orbit-a"><circle cx="300" cy="300" r="236" fill="none" stroke="url(#' + prefix + '-metal)" stroke-width="2.3"/>' +
       '<path d="M300 64A236 236 0 0 1 524 226" fill="none" stroke="#fff0c1" stroke-width="3" stroke-linecap="round"/>' +
       '<circle class="gala-orbit-star" cx="524" cy="226" r="4" fill="#fff7d9"/></g>' +
@@ -70,6 +91,11 @@
     medallion.innerHTML = orbitMarkup('maor-award-orbit');
     make('div', 'gala-key-halo', medallion);
     awardKey = make('div', 'gala-award-key', medallion);
+    awardCanvas = make('canvas', 'gala-award-particles', medallion);
+    awardCanvas.width = 600;
+    awardCanvas.height = 600;
+    awardCanvas.setAttribute('aria-hidden', 'true');
+    awardCtx = awardCanvas.getContext('2d', { alpha: true });
     awardName = make('h2', 'gala-award-name', inner);
     awardName.dir = 'auto';
     awardKeyId = make('p', 'gala-award-keyid', inner);
@@ -126,7 +152,10 @@
     const bottom = Math.max(top + 50, Math.min(height - 40, numberRect.top - 24));
     const cx = chestRect.left + chestRect.width / 2;
     const cy = Math.max(top + 24, Math.min(bottom - 24, chestRect.top + chestRect.height / 2));
-    heroBox = { cx: cx, cy: cy, top: top, bottom: bottom, rx: Math.min(width * .405, chestRect.width * .67 + 32), ry: Math.max(20, Math.min(cy - top, bottom - cy) - 10) };
+    const artWidth = Math.min(chestRect.width, chestRect.height * 2), artHeight = artWidth / 2;
+    heroBox = { cx: cx, cy: cy, top: top, bottom: bottom, rx: Math.min(width * .405, chestRect.width * .67 + 32), ry: Math.max(20, Math.min(cy - top, bottom - cy) - 10),
+      lockX: chestRect.left + (chestRect.width - artWidth) / 2 + artWidth * .469,
+      lockY: chestRect.top + (chestRect.height - artHeight) / 2 + artHeight * .423 };
     if (winnerScene) {
       winnerScene.style.setProperty('--gala-hero-x', cx + 'px');
       winnerScene.style.setProperty('--gala-hero-y', cy + 'px');
@@ -165,6 +194,8 @@
       if (!entranceClock) doc.body.classList.remove('gala-entering');
     }
     if (revealPhase) revealClock += delta;
+    if (dramaPhase !== 'idle') dramaClock += delta;
+    dramaStrength += (dramaTarget - dramaStrength) * Math.min(1, delta / 480);
     if (activeAward && !hasModal()) {
       awardClock += delta;
       if (awardClock >= (isReduced() ? 3000 : 4550)) awardEl.classList.add('is-leaving');
@@ -177,6 +208,7 @@
     } else if (!activeAward) showNext();
     if (!isReduced() && ts - lastPaint >= 1000 / 30) {
       paint();
+      if (activeAward && !hasModal()) paintAward();
       lastPaint = ts;
     }
     if (!isReduced() || activeAward || queue.length || entranceClock || revealPhase) schedule();
@@ -234,8 +266,8 @@
       const bend = Math.sin(t * .12 + i * .8) * height * .11;
       const band = ctx.createLinearGradient(0, y - 45, 0, y + 50);
       band.addColorStop(0, 'rgba(56,76,151,0)');
-      band.addColorStop(.48, 'rgba(71,92,170,' + (hero ? .075 : .04) + ')');
-      band.addColorStop(.56, 'rgba(110,125,198,' + (hero ? .11 : .065) + ')');
+      band.addColorStop(.48, 'rgba(71,92,170,' + (hero ? .09 : .045) + ')');
+      band.addColorStop(.56, 'rgba(139,151,213,' + (hero ? .135 : .075) + ')');
       band.addColorStop(1, 'rgba(20,40,95,0)');
       ctx.fillStyle = band;
       ctx.beginPath();
@@ -245,6 +277,62 @@
       ctx.bezierCurveTo(width * .7, y - bend + 36, width * .32, y + bend + 36, -100, y + 34);
       ctx.closePath(); ctx.fill();
     }
+    /* A broad, translucent plane catches the light like bevelled glass. */
+    for (let i = 0; i < 2; i++) {
+      const offset = (t * .018 + i * .57) % 1.5 - .35;
+      const x = offset * width;
+      const sheen = ctx.createLinearGradient(x, 0, x + width * .18, height);
+      sheen.addColorStop(0, 'rgba(145,166,224,0)');
+      sheen.addColorStop(.48, 'rgba(152,175,227,' + (hero ? .018 : .009) + ')');
+      sheen.addColorStop(.5, 'rgba(225,229,245,' + (hero ? .052 : .025) + ')');
+      sheen.addColorStop(.56, 'rgba(96,129,197,' + (hero ? .025 : .012) + ')');
+      sheen.addColorStop(1, 'rgba(145,166,224,0)');
+      ctx.fillStyle = sheen;
+      ctx.beginPath();
+      ctx.moveTo(x - width * .12, 0); ctx.lineTo(x + width * .06, 0);
+      ctx.lineTo(x + width * .44, height); ctx.lineTo(x + width * .22, height);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function drawFacets(t, hero) {
+    if (width <= 850 && !hero) return;
+    const box = prizeBox || { left: 0, top: height * .2, width: width * .45, height: height * .7 };
+    const cx = hero && heroBox ? heroBox.cx : box.left + box.width * .47;
+    const cy = hero && heroBox ? heroBox.cy : box.top + box.height * .5;
+    const rx = hero && heroBox ? Math.min(width * .47, heroBox.rx * 1.06) : box.width * .54;
+    const ry = hero && heroBox ? heroBox.ry * .98 : box.height * .49;
+    const octagon = [[0,-1],[.72,-.44],[1,0],[.72,.44],[0,1],[-.72,.44],[-1,0],[-.72,-.44]];
+    ctx.save();
+    if (hero && heroBox) { ctx.beginPath();ctx.rect(0, heroBox.top, width, heroBox.bottom - heroBox.top);ctx.clip(); }
+    for (let layer = 0; layer < 2; layer++) {
+      const scale = 1 - layer * .07;
+      const points = octagon.map(p => [cx + p[0] * rx * scale, cy + p[1] * ry * scale]);
+      const path = new Path2D();
+      points.forEach((p,i) => { if(i) path.lineTo(p[0],p[1]);else path.moveTo(p[0],p[1]); });
+      path.closePath();
+      metallicStroke(path, (hero ? .25 : .17) * (layer ? .5 : 1), layer ? .55 : .8, false);
+      if (!layer) {
+        points.forEach((p,i) => {
+          const next = points[(i+1)%points.length];
+          const shine = .018 + (.5 + .5*Math.sin(t*.25-i*.8)) * (hero ? .052 : .022);
+          const gradient = ctx.createLinearGradient(p[0],p[1],next[0],next[1]);
+          gradient.addColorStop(0,'rgba(176,193,227,0)');
+          gradient.addColorStop(.52,'rgba(232,216,173,'+shine+')');
+          gradient.addColorStop(1,'rgba(238,222,184,0)');
+          ctx.fillStyle = gradient;
+          ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(next[0],next[1]);
+          ctx.lineTo(cx+(next[0]-cx)*.91,cy+(next[1]-cy)*.91);
+          ctx.lineTo(cx+(p[0]-cx)*.91,cy+(p[1]-cy)*.91);ctx.closePath();ctx.fill();
+        });
+      }
+    }
+    const at = ((t * .036) % 1) * octagon.length, index = Math.floor(at), fraction = at - index;
+    const p = octagon[index], next = octagon[(index+1)%octagon.length];
+    const px = cx + (p[0]+(next[0]-p[0])*fraction)*rx;
+    const py = cy + (p[1]+(next[1]-p[1])*fraction)*ry;
+    star(px, py, hero ? 2.5 : 1.7, hero ? .56 : .33);
+    ctx.restore();
   }
 
   function drawRibbons(t, hero) {
@@ -256,15 +344,15 @@
       for (let i = 0; i <= 105; i++) {
         const x = (i / 105) * (width + 200) - 100;
         const n = x / width;
-        const y = yBase + Math.sin(n * 7.3 + t * .24 + j * .035) * amplitude +
-          Math.sin(n * 3.2 - t * .12) * amplitude * .53 + (j - 2) * 4;
+        const y = yBase + Math.sin(n * 7.3 + t * .31 + j * .035) * amplitude +
+          Math.sin(n * 3.2 - t * .15) * amplitude * .53 + (j - 2) * 4;
         if (!i) path.moveTo(x, y); else path.lineTo(x, y);
       }
-      metallicStroke(path, (hero ? .7 : mobile ? .32 : .52) * (j === 2 ? 1 : .53), j === 2 ? 1.75 : .75, j === 2);
+      metallicStroke(path, (hero ? .76 : mobile ? .32 : .56) * (j === 2 ? 1 : .53), j === 2 ? 1.9 : .75, j === 2);
     }
-    const nx = ((t * .036) % 1.25) - .1;
+    const nx = ((t * .048) % 1.25) - .1;
     const sx = nx * width;
-    const sy = yBase + Math.sin(nx * 7.3 + t * .24 + .07) * amplitude + Math.sin(nx * 3.2 - t * .12) * amplitude * .53;
+    const sy = yBase + Math.sin(nx * 7.3 + t * .31 + .07) * amplitude + Math.sin(nx * 3.2 - t * .15) * amplitude * .53;
     star(sx, sy, hero ? 3.2 : 2.3, .65);
   }
 
@@ -318,7 +406,7 @@
       ctx.clip();
     }
     const intro = hero && revealPhase === 'start' ? 1 + .18 * Math.max(0, 1 - revealClock / 2900) : 1;
-    const speed = hero ? .2 : .105;
+    const speed = hero ? .23 : .13;
     for (let j = 0; j < 3; j++) {
       const tilt = Math.sin(t * .12 + j * 1.9) * (hero ? .045 : .17);
       const rx = Math.min(hero ? width * .46 : width, baseR * (1 + j * .055) * intro);
@@ -357,9 +445,10 @@
 
   function drawDust(t, hero) {
     particles.forEach((p, i) => {
+      if (width <= 850 && !hero && i > 40) return;
       const x = (p.x * width + Math.sin(t * p.speed + p.phase) * 19 + width) % width;
       const y = (p.y * height - t * (2 + i % 3) + height * 8) % height;
-      const alpha = .12 + (.5 + .5 * Math.sin(t * .7 + p.phase)) * .34;
+      const alpha = .13 + (.5 + .5 * Math.sin(t * .85 + p.phase)) * .36;
       const quiet = !hero && x > width * .48 && y > height * .23 && y < height * .82 ? .2 : 1;
       if (p.flare) star(x, y, p.size, alpha * quiet);
       else {
@@ -369,15 +458,53 @@
     });
   }
 
+  function drawDrama(t) {
+    if (!revealPhase || !heroBox || dramaStrength < .01 || isReduced()) return;
+    const cx = heroBox.lockX, cy = heroBox.lockY;
+    const gathering = dramaPhase === 'gather' || dramaPhase === 'suspense';
+    ctx.save();
+    ctx.beginPath();ctx.rect(0, heroBox.top, width, heroBox.bottom - heroBox.top);ctx.clip();
+    if (gathering) {
+      const duration = dramaPhase === 'suspense' ? 2100 : 2700;
+      for (let i=0;i<36;i++) {
+        const u=(dramaClock/duration+i*.071)%1;
+        const a=i*2.39996+u*.48;
+        const distance=(1-Math.pow(u,.82))*(heroBox.rx*(.82+(i%5)*.11));
+        const x=cx+Math.cos(a)*distance;
+        const y=cy+Math.sin(a)*distance*.38;
+        const alpha=Math.sin(u*Math.PI)*.65*dramaStrength;
+        const tail=12*(1-u);
+        ctx.strokeStyle='rgba(239,201,125,'+alpha*.45+')';ctx.lineWidth=.75;
+        ctx.beginPath();ctx.moveTo(x+Math.cos(a)*tail,y+Math.sin(a)*tail*.38);ctx.lineTo(x,y);ctx.stroke();
+        if(i%8===0)star(x,y,1.8,alpha);else{ctx.fillStyle='rgba(255,230,174,'+alpha+')';ctx.beginPath();ctx.arc(x,y,.8+i%3*.45,0,TAU);ctx.fill();}
+      }
+    }
+    const pulse=.5+.5*Math.sin(t*.7);
+    glow(cx,cy,Math.min(width,height)*(.29+dramaStrength*.09),(.035+pulse*.025)*dramaStrength);
+    /* Long, restrained stage beams remain behind the chest and never cross title copy. */
+    for(let i=0;i<8;i++) {
+      const a=i/8*TAU+Math.sin(t*.09)*.04;
+      const length=heroBox.rx*1.35;
+      const endX=cx+Math.cos(a)*length, endY=cy+Math.sin(a)*length*.3;
+      const grad=ctx.createLinearGradient(cx,cy,endX,endY);
+      grad.addColorStop(0,'rgba(250,220,158,0)');
+      grad.addColorStop(.58,'rgba(250,220,158,'+(.055*dramaStrength)+')');
+      grad.addColorStop(1,'rgba(250,220,158,0)');
+      ctx.strokeStyle=grad;ctx.lineWidth=1+(i%2);
+      ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(endX,endY);ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawRevealBurst() {
-    if (revealPhase !== 'open' || revealClock > 2600) return;
-    const progress = revealClock / 2600;
+    if (revealPhase !== 'open' || revealClock > 3400) return;
+    const progress = revealClock / 3400;
     const eased = 1 - Math.pow(1 - progress, 3);
     const cx = heroBox ? heroBox.cx : width * .5, cy = heroBox ? heroBox.cy : height * .47;
-    glow(cx, cy, Math.min(width, height) * .43, .14 * Math.sin(progress * Math.PI));
-    for (let i = 0; i < 38; i++) {
+    glow(cx, cy, Math.min(width, height) * .56, .22 * Math.sin(progress * Math.PI));
+    for (let i = 0; i < 72; i++) {
       const a = i * 2.39996;
-      const dist = (55 + (i % 9) * 27) * eased;
+      const dist = (75 + (i % 12) * 31) * eased;
       const x = cx + Math.cos(a) * dist * 1.6;
       const y = cy + Math.sin(a) * dist * .85 - progress * 50;
       const alpha = Math.max(0, 1 - progress) * (.5 + i % 3 * .13);
@@ -392,11 +519,50 @@
     const t = isReduced() ? 8 : clock / 1000;
     const hero = !!revealPhase;
     drawSilk(t, hero);
+    drawFacets(t, hero);
     drawOrbits(t, hero);
     drawRibbons(t, hero);
     drawDust(t, hero);
+    drawDrama(t);
     if (!isReduced()) drawRevealBurst();
     paints++;
+  }
+
+  function paintAward() {
+    if(!awardCtx)return;
+    const ac=awardCtx;ac.clearRect(0,0,600,600);
+    if(!activeAward||isReduced())return;
+    const time=awardClock/1000,rotation=-24*Math.PI/180,scale=600*.58/180;
+    const fade=time<1.6?1:Math.max(0,1-(time-1.6)/.75);
+    if(fade>0){
+      keyOutline.forEach((point,i)=>{
+        const delay=.06+(i%17)*.009;
+        const u=Math.max(0,Math.min(1,(time-delay)/1.45));
+        if(u<=0)return;
+        const eased=1-Math.pow(1-u,3);
+        const px=(point[0]-90)*scale,py=(point[1]-36)*scale;
+        const tx=300+px*Math.cos(rotation)-py*Math.sin(rotation);
+        const ty=300+px*Math.sin(rotation)+py*Math.cos(rotation);
+        const angle=i*2.399963,reach=256+(i%7)*12;
+        const startX=300+Math.cos(angle)*reach,startY=300+Math.sin(angle)*reach;
+        const curve=Math.sin(u*Math.PI)*32;
+        const x=startX+(tx-startX)*eased+Math.cos(angle+1.6)*curve;
+        const y=startY+(ty-startY)*eased+Math.sin(angle+1.6)*curve;
+        const alpha=Math.min(1,u*7)*fade*(.48+(i%4)*.13);
+        ac.strokeStyle='rgba(244,202,112,'+alpha*.35+')';ac.lineWidth=.8;
+        ac.beginPath();ac.moveTo(x+(startX-tx)*(1-eased)*.055,y+(startY-ty)*(1-eased)*.055);ac.lineTo(x,y);ac.stroke();
+        ac.fillStyle='rgba(255,236,183,'+alpha+')';
+        ac.beginPath();ac.arc(x,y,1.1+(i%4)*.32,0,TAU);ac.fill();
+      });
+    }
+    if(time>1.3){
+      for(let i=0;i<12;i++){
+        const a=i/12*TAU+time*.23,rad=222+Math.sin(time+i)*8;
+        const x=300+Math.cos(a)*rad,y=300+Math.sin(a)*rad;
+        const alpha=Math.min(1,time-1.3)*(.16+.22*(.5+.5*Math.sin(time*1.4+i)));
+        ac.fillStyle='rgba(255,230,174,'+alpha+')';ac.beginPath();ac.arc(x,y,i%4===0?2:1,0,TAU);ac.fill();
+      }
+    }
   }
 
   function showNext() {
@@ -414,6 +580,7 @@
     awardDemo.textContent = text(payload.demoLabel, 100);
     awardDemo.hidden = !payload.demoLabel;
     awardKey.innerHTML = global.TreasureArt ? global.TreasureArt.key('gala-new-key-' + Date.now()) : '';
+    paintAward();
     awardEl.classList.remove('is-active', 'is-leaving');
     awardEl.hidden = false;
     void awardEl.offsetWidth;
@@ -436,6 +603,21 @@
     activeAward = null;
     awardClock = 0;
     if (awardEl) { awardEl.hidden = true; awardEl.classList.remove('is-active', 'is-leaving'); }
+    if (awardCtx) awardCtx.clearRect(0,0,600,600);
+  }
+
+  function setDrama(options) {
+    mount();
+    const phase=options&&options.phase;
+    if(!['idle','gather','attempt','suspense','winner'].includes(phase))return;
+    if(phase!==dramaPhase){
+      dramaPhase=phase;dramaClock=0;
+      doc.body.dataset.galaDrama=phase;
+    }
+    dramaProgress=Math.max(0,Math.min(1,Number(options.progress)||0));
+    dramaTarget=({idle:0,gather:.55,attempt:.42,suspense:1,winner:1.15})[phase]*(.85+.15*dramaProgress);
+    if(isReduced()){dramaStrength=dramaTarget;paint();}
+    schedule();
   }
 
   function reveal(options) {
@@ -444,6 +626,7 @@
     if (phase === 'close') {
       revealPhase = '';
       revealClock = 0;
+      setDrama({phase:'idle'});
       if (winnerScene) winnerScene.classList.remove('is-opening', 'is-open');
       ambientHost.append(canvas);
       canvas.classList.remove('gala-backdrop--winner');
@@ -454,6 +637,7 @@
       clear();
       revealPhase = 'start';
       revealClock = 0;
+      setDrama({phase:'gather'});
       if (winnerScene) { winnerScene.classList.remove('is-open'); winnerScene.classList.add('is-opening'); winnerScene.prepend(canvas); }
       canvas.classList.add('gala-backdrop--winner');
       doc.body.classList.remove('gala-static-reveal');
@@ -463,6 +647,7 @@
     } else if (phase === 'open') {
       revealPhase = 'open';
       revealClock = 0;
+      setDrama({phase:'winner'});
       if (winnerScene) { winnerScene.classList.remove('is-opening'); winnerScene.classList.add('is-open'); }
       doc.body.classList.toggle('gala-static-reveal', isStopped() || isReduced());
       measureHero();
@@ -487,8 +672,8 @@
   }
 
   global.TreasureGala = Object.freeze({
-    mount: mount, setPaused: setPaused, enter: enter, award: award, clear: clear, reveal: reveal,
-    getState: function () { return { mounted: mounted, paused: isStopped(), reduced: isReduced(), active: !!activeAward, queued: queue.length, phase: revealPhase, paints: paints, framePending: !!frame, heroBounds: heroBox && Object.assign({}, heroBox) }; }
+    mount: mount, setPaused: setPaused, enter: enter, award: award, clear: clear, reveal: reveal, setDrama: setDrama,
+    getState: function () { return { mounted: mounted, paused: isStopped(), reduced: isReduced(), active: !!activeAward, queued: queue.length, phase: revealPhase, paints: paints, framePending: !!frame, heroBounds: heroBox && Object.assign({}, heroBox), drama:{phase:dramaPhase,progress:dramaProgress} }; }
   });
   if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', mount, { once: true });
   else mount();

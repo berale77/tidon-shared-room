@@ -1,0 +1,200 @@
+/* A cinematic saved-result reveal. Every flying key belongs to the frozen list. */
+body.gala-ready .winner-stage.draw-ceremony {
+  perspective: 1300px;
+  /* The large moving light layers must never create a focus-scrollable stage. */
+  overflow: clip;
+}
+body.gala-ready .winner-stage.draw-ceremony .winner-chest {
+  z-index: 3;
+  transform: translateX(var(--draw-shake, 0px));
+  filter: drop-shadow(0 12px 25px #0009);
+}
+body.gala-ready .winner-stage.draw-ceremony #winnerKeyArt {
+  display: none !important;
+  animation: none !important;
+}
+body.gala-ready .winner-stage.draw-ceremony > .eyebrow,
+body.gala-ready .winner-stage.draw-ceremony > h2 { z-index: 6; }
+body.gala-ready .winner-stage.draw-ceremony .winner-close,
+body.gala-ready .winner-stage.draw-ceremony .winner-controls { position: relative; z-index: 12; }
+.winner-controls {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+  flex-shrink: 0;
+}
+.winner-controls .winner-close { margin-top: 0; }
+.winner-controls .quiet {
+  min-height: 44px;
+  padding: 10px 19px;
+  border-color: #dfb75d55;
+  background: #0a162ae6;
+  color: #ead9b9;
+  font-size: 13px;
+  letter-spacing: .01em;
+  box-shadow: inset 0 1px #ffedc80a, 0 6px 22px #0002;
+}
+.winner-controls .quiet:hover { background: #1a283ee6; border-color: #ebc983a6; }
+.winner-controls .quiet:focus-visible { outline: 2px solid #fff0bc; outline-offset: 4px; }
+.draw-ambient,
+.draw-overlay { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.draw-ambient { z-index: 2; }
+.draw-overlay { z-index: 5; }
+.draw-particles { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; }
+.draw-fleet { position: absolute; inset: 0; direction: ltr; }
+.draw-orbit-key {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 108px;
+  transform-origin: center;
+  opacity: 0;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 3px 6px #000b) drop-shadow(0 0 11px #e6b96725);
+  text-align: center;
+}
+.draw-orbit-key svg { display: block; width: 100%; height: auto; overflow: visible; }
+.draw-orbit-key span {
+  display: block;
+  color: #f0d496;
+  font: 500 11px/1.1 Manrope, Arial, sans-serif;
+  letter-spacing: .1em;
+  margin-top: 1px;
+  text-shadow: 0 2px 6px #010817;
+}
+.draw-hero-key {
+  position: absolute;
+  width: 220px;
+  transform-origin: 94% 47%;
+  opacity: 0;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 8px 8px #000b) drop-shadow(0 0 14px #f4cb7166);
+}
+.draw-hero-key svg { width: 100%; height: auto; display: block; overflow: visible; }
+.draw-hero-key.is-final { filter: drop-shadow(0 8px 10px #0009) drop-shadow(0 0 9px #fff0c299) drop-shadow(0 0 27px #ebae3c99); }
+.draw-lock-halo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  transform: scale(var(--lock-pulse, 1));
+  color: #fff1bb;
+  mix-blend-mode: screen;
+}
+.draw-lock-halo i {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  left: -24px;
+  top: -24px;
+  border: 1px solid #ffe4a8aa;
+  border-radius: 50%;
+  box-shadow: 0 0 15px #f3bb5755, inset 0 0 13px #f3bb573b;
+}
+.draw-lock-halo i:nth-child(2) { width: 64px; height: 64px; left: -32px; top: -32px; border-color: #e8ba6359; }
+.draw-lock-halo i:nth-child(3) { width: 34px; height: 34px; left: -17px; top: -17px; background: radial-gradient(circle, #fff5cd9e, #f8c56d22 45%, transparent 70%); border: 0; }
+.draw-lock-halo span { position: absolute; left: -9px; top: -15px; font-size: 24px; text-shadow: 0 0 12px #fff0c6; }
+.draw-status {
+  position: absolute;
+  left: 50%;
+  top: 71%;
+  transform: translateX(-50%);
+  width: min(720px, 85vw);
+  min-height: 120px;
+  z-index: 8;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: #fff0cf;
+}
+.draw-status::before {
+  content: '';
+  position: absolute;
+  inset: -18px -3% -7px;
+  z-index: -1;
+  background: radial-gradient(ellipse, #071124e8, #0711248c 48%, transparent 73%);
+  filter: blur(7px);
+}
+.draw-status-label {
+  font-size: clamp(15px, 1.4vw, 23px);
+  line-height: 1.4;
+  color: #f0d39a;
+  text-transform: uppercase;
+  letter-spacing: .055em;
+  margin: 0 0 5px;
+  text-wrap: balance;
+  text-shadow: 0 1px 9px #000;
+}
+.draw-status-id {
+  display: block;
+  font: 500 clamp(20px, 2.45vw, 38px)/1.15 Manrope, Arial, sans-serif;
+  color: #fff3d3;
+  letter-spacing: .09em;
+  margin: 0 0 4px;
+  text-shadow: 0 0 17px #e1ad4f44;
+}
+.draw-status-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(16px, 1.7vw, 28px);
+  line-height: 1.35;
+  color: #e3d6bc;
+  margin: 0;
+}
+.draw-status.is-locked .draw-status-label { color: #dfc9a5; }
+.draw-status.is-locked .draw-status-id { color: #cabb9e; text-shadow: none; }
+.draw-pool-caption {
+  color: #ac9f87;
+  font-size: clamp(11px, .82vw, 14px);
+  line-height: 1.4;
+  margin: 8px 0 8px;
+  letter-spacing: .025em;
+}
+.draw-trace {
+  width: 140px;
+  height: 1px;
+  background: #d3a65c29;
+  overflow: hidden;
+  direction: ltr;
+}
+.draw-trace span { display: block; width: 100%; height: 100%; transform-origin: left center; transform: scaleX(0); background: linear-gradient(90deg, #a77728, #ffe7b0); }
+body.gala-ready .winner-stage.draw-ceremony:not(.draw-revealed) .winner-person {
+  opacity: 0 !important;
+  visibility: hidden;
+}
+body.gala-ready .winner-stage.draw-revealed .winner-person { position: relative; z-index: 9; }
+body.gala-ready .winner-stage.draw-ceremony .winner-mode { z-index: 12; }
+body.gala-ready .winner-stage.draw-ceremony .confetti-piece { z-index: 4; }
+.draw-motion-paused .draw-ambient *,
+.draw-motion-paused .draw-overlay *,
+.draw-motion-paused .draw-status * { animation-play-state: paused !important; }
+
+@media (max-height: 800px) and (min-width: 701px) {
+  .draw-status { min-height: 105px; }
+  .draw-status-label { font-size: 15px; margin-bottom: 4px; }
+  .draw-status-id { font-size: 25px; margin-bottom: 3px; }
+  .draw-status-name { font-size: 18px; }
+  .draw-pool-caption { margin: 5px 0; }
+}
+@media (max-width: 700px) {
+  .winner-controls { gap: 8px; margin-top: 16px; max-width: calc(100vw - 42px); }
+  .winner-controls .quiet { padding: 10px 13px; font-size: 12px; }
+  .draw-status { width: calc(100vw - 42px); min-height: 120px; }
+  .draw-status-label { font-size: 14px; letter-spacing: .025em; }
+  .draw-status-id { font-size: 25px; }
+  .draw-status-name { font-size: 19px; }
+  .draw-pool-caption { font-size: 11px; }
+  .draw-orbit-key span { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .draw-ambient, .draw-overlay, .draw-status { display: none !important; }
+}

@@ -88,6 +88,28 @@ body.gala-ready .prize-stage::before { opacity: .72; }
 .gala-orbit-b { animation: galaOrbitCounter 23s linear infinite; }
 .gala-orbit-c { animation: galaOrbitClockwise 31s linear infinite; opacity: .7; }
 .gala-orbit-star { filter: drop-shadow(0 0 8px #ffe4a3); }
+.gala-medallion-facets { transform-origin: 300px 300px; }
+.gala-award.is-active .gala-medallion-facets { animation: galaFacetReveal 1.8s .2s cubic-bezier(.16, 1, .3, 1) both; }
+.gala-award-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  mix-blend-mode: screen;
+}
+.gala-award-medallion::after {
+  content: '';
+  position: absolute;
+  inset: 7%;
+  pointer-events: none;
+  z-index: 4;
+  background: linear-gradient(112deg, transparent 40%, #ffeabc00 46%, #fff4d84a 50%, #ffeabc00 54%, transparent 60%);
+  border-radius: 50%;
+  opacity: 0;
+}
+.gala-award.is-active .gala-award-medallion::after { animation: galaPolishedSweep 1.45s 1.35s ease-in-out both; }
 .gala-key-halo {
   position: absolute;
   inset: 21%;
@@ -103,7 +125,7 @@ body.gala-ready .prize-stage::before { opacity: .72; }
   filter: drop-shadow(0 9px 10px #0009) drop-shadow(0 0 19px #e6b45844);
 }
 .gala-award-key svg { display: block; width: 100%; height: auto; overflow: visible; }
-.gala-award.is-active .gala-award-key { animation: galaKeyArrive 1.25s cubic-bezier(.16, 1, .3, 1) both, galaKeyFloat 4s 1.25s ease-in-out infinite alternate; }
+.gala-award.is-active .gala-award-key { animation: galaKeyArrive 1.15s .72s cubic-bezier(.16, 1, .3, 1) both, galaKeyFloat 4s 1.87s ease-in-out infinite alternate; }
 .gala-award.is-active .gala-orbit-svg { animation: galaOrbitArrive 1.4s cubic-bezier(.16, 1, .3, 1) both; }
 .gala-award-name {
   font-size: clamp(25px, 2.8vw, 50px);
@@ -132,9 +154,9 @@ body.gala-ready .prize-stage::before { opacity: .72; }
   max-width: 94%;
   text-wrap: balance;
 }
-.gala-award.is-active .gala-award-name { animation: galaCopyArrive .8s .38s both; }
-.gala-award.is-active .gala-award-keyid { animation: galaCopyArrive .8s .5s both; }
-.gala-award.is-active .gala-award-detail { animation: galaCopyArrive .8s .6s both; }
+.gala-award.is-active .gala-award-name { animation: galaCopyArrive .8s .9s both; }
+.gala-award.is-active .gala-award-keyid { animation: galaCopyArrive .8s 1.03s both; }
+.gala-award.is-active .gala-award-detail { animation: galaCopyArrive .8s 1.15s both; }
 
 /* The same moving gold stage becomes a full-screen award reveal. */
 body.gala-ready .winner-stage {
@@ -147,6 +169,17 @@ body.gala-ready .winner-stage {
   pointer-events: none;
   overflow: hidden;
 }
+.gala-winner-scene::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at var(--gala-hero-x, 50%) var(--gala-hero-y, 45%), transparent 20%, #01071699 78%);
+  opacity: .14;
+  transition: opacity .65s ease;
+  pointer-events: none;
+}
+body[data-gala-drama="suspense"] .gala-winner-scene::before { opacity: .7; }
+body[data-gala-drama="winner"] .gala-winner-scene::before { opacity: 0; }
 body.gala-ready .gala-backdrop--winner { opacity: 1; z-index: 0; }
 .gala-reveal-bloom {
   position: absolute;
@@ -188,7 +221,9 @@ body.gala-entering .chest-card:nth-child(3) { animation-delay: .75s; }
 @keyframes galaOrbitClockwise { to { transform: rotate(360deg); } }
 @keyframes galaOrbitCounter { from { transform: rotate(37deg); } to { transform: rotate(-323deg); } }
 @keyframes galaOrbitArrive { from { opacity: 0; transform: scale(1.17) rotate(-17deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
-@keyframes galaKeyArrive { from { opacity: 0; transform: translateY(20px) rotate(-50deg) scale(.5); filter: blur(8px) drop-shadow(0 0 30px #f4cb69); } to { opacity: 1; transform: translateY(0) rotate(-24deg) scale(1); } }
+@keyframes galaFacetReveal { from { opacity: 0; transform: scale(.74); } to { opacity: 1; transform: scale(1); } }
+@keyframes galaPolishedSweep { 0% { opacity: 0; transform: translateX(-36%); } 36% { opacity: .75; } 100% { opacity: 0; transform: translateX(36%); } }
+@keyframes galaKeyArrive { from { opacity: 0; transform: translateY(8px) rotate(-30deg) scale(.88); filter: blur(7px) drop-shadow(0 0 26px #f4cb69); } to { opacity: 1; transform: translateY(0) rotate(-24deg) scale(1); } }
 @keyframes galaKeyFloat { from { transform: translateY(0) rotate(-24deg); } to { transform: translateY(-5px) rotate(-19deg); } }
 @keyframes galaKeyHalo { from { opacity: .45; transform: scale(.88); } to { opacity: 1; transform: scale(1.1); } }
 @keyframes galaCopyArrive { from { opacity: 0; transform: translateY(13px); } to { opacity: 1; transform: translateY(0); } }
@@ -199,6 +234,8 @@ body.gala-entering .chest-card:nth-child(3) { animation-delay: .75s; }
 @keyframes galaWinnerName { from { filter: blur(4px); transform: translateY(10px); text-shadow: 0 0 25px #ffe3a26b; } to { filter: blur(0); transform: translateY(0); text-shadow: 0 2px 9px #0008, 0 0 24px #e6b75326; } }
 
 body.gala-modal-open .gala-award *,
+body.gala-modal-open .gala-award *::after,
+body.gala-motion-stopped .gala-award *::after,
 body.gala-motion-stopped .case-glint,
 body.gala-motion-stopped .case-sheen,
 body.gala-motion-stopped .key-row.is-arriving,
@@ -262,4 +299,6 @@ body.gala-static-reveal .gala-reveal-horizon { display: none; }
   .gala-award { transition: none; transform: none; }
   .gala-award.is-leaving { transform: none; }
   .gala-reveal-horizon { display: none; }
+  .gala-award-particles, .gala-award-medallion::after { display: none; }
+  .gala-winner-scene::before { transition: none; }
 }
