@@ -1,0 +1,110 @@
+const express = require('express');
+const puppeteer = require('puppeteer');
+const path = require('path');
+
+const PORT = Number(process.env.PORT || 3000);
+const SOURCE_URL = 'https://gotov.org/charity/maor-kaparot';
+const REFRESH_MS = Math.max(60_000, Number(process.env.REFRESH_MS || 120_000));
+
+let snapshot = {
+  source: SOURCE_URL,
+  count: 0,
+  rows: [],
+  total: 0,
+  updatedAt: null,
+  status: 'starting',
+  error: null
+};
+let scraping = false;
+
+const normalize = value => String(value || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+
+async function scrape() {
+  if (scraping) return;
+  scraping = true;
+  let browser;
+  try {
+    browser = await puppeteer.launch({
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+    });
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1365, height: 1000 });
+    await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36 MAOR-public-display/1.0');
+    await page.goto(SOURCE_URL, { waitUntil: 'networkidle2', timeout: 90_000 });
+
+    // GOTOV hydrates the public donation feed after the first interaction.
+    await page.evaluate(() => {
+      const menu = [...document.querySelectorAll('button')].find(b => /Меню/.test(b.innerText || ''));
+      if (menu) menu.click();
+    });
+    await new Promise(resolve => setTimeout(resolve, 900));
+
+    for (let i = 0; i < 20; i += 1) {
+      const clicked = await page.evaluate(() => {
+        const button = [...document.querySelectorAll('button')].find(b => /Загрузить еще/.test(b.innerText || '') && !b.disabled);
+        if (!button) return false;
+        button.click();
+        return true;
+      });
+      if (!clicked) break;
+      await new Promise(resolve => setTimeout(resolve, 550));
+    }
+
+    const result = await page.evaluate(() => {
+      const clean = value => String(value || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
+      const pattern = /^(.+?)\s+([\d ]+)\s*₽\s+(\d{2}\.\d{2}\.\d{4})$/;
+      const candidates = [...document.querySelectorAll('li, div')].filter(el => {
+        const text = clean(el.innerText);
+        if (!pattern.test(text)) return false;
+        return ![...el.children].some(child => pattern.test(clean(child.innerText)));
+      });
+      const rows = candidates.map(el => {
+        const match = clean(el.innerText).match(pattern);
+        return { name: clean(match[1]), amount: Number(match[2].replace(/\s/g, '')), date: match[3] };
+      }).filter(row => row.amount > 0);
+      const pageText = clean(document.body.innerText);
+      const countMatch = pageText.match(/Пожертвований\s*[—-]\s*(\d+)/);
+      return { rows, count: countMatch ? Number(countMatch[1]) : rows.length };
+    });
+
+    const rows = result.rows.map(row => ({
+      name: /Анонимный пользователь/i.test(normalize(row.name)) ? 'Анонимный даритель' : normalize(row.name),
+      amount: Number(row.amount),
+      date: row.date
+    }));
+    if (!rows.length) throw new Error('Public donation list was empty');
+    if (result.count && rows.length < result.count) throw new Error(`Loaded ${rows.length} of ${result.count} public donations`);
+
+    snapshot = {
+      source: SOURCE_URL,
+      count: result.count || rows.length,
+      rows,
+      total: rows.reduce((sum, row) => sum + row.amount, 0),
+      updatedAt: new Date().toISOString(),
+      status: 'ok',
+      error: null
+    };
+  } catch (error) {
+    snapshot = { ...snapshot, status: snapshot.rows.length ? 'stale' : 'error', error: error.message };
+    console.error('[GOTOV sync]', error.message);
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    scraping = false;
+  }
+}
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.static(path.join(__dirname, 'public'), { maxAge: '5m' }));
+app.get('/api/donations', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(snapshot);
+});
+app.get('/healthz', (_req, res) => res.status(snapshot.rows.length ? 200 : 503).json({ status: snapshot.status, count: snapshot.count }));
+
+app.listen(PORT, () => {
+  console.log(`MAOR screen listening on ${PORT}`);
+  scrape();
+  setInterval(scrape, REFRESH_MS).unref();
+});
