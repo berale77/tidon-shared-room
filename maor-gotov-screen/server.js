@@ -32,7 +32,7 @@ async function scrape() {
     const page = await browser.newPage();
     await page.setViewport({ width: 1365, height: 1000 });
     await page.setUserAgent('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36 MAOR-public-display/1.0');
-    await page.goto(SOURCE_URL, { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    await page.goto(SOURCE_URL, { waitUntil: 'networkidle2', timeout: 90_000 });
 
     // GOTOV hydrates the public donation feed after the first interaction.
     await page.evaluate(() => {
