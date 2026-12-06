@@ -39,9 +39,19 @@ async function scrape() {
       const menu = [...document.querySelectorAll('button')].find(b => /Меню/.test(b.innerText || ''));
       if (menu) menu.click();
     });
-    await new Promise(resolve => setTimeout(resolve, 900));
+    const countVisibleRows = () => page.evaluate(() => {
+      const lines = document.body.innerText.split(/\n+/).map(v => v.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
+      let count = 0;
+      for (let i = 1; i < lines.length - 1; i += 1) {
+        if (/^[\d ]+\s*₽$/.test(lines[i]) && /^\d{2}\.\d{2}\.\d{4}$/.test(lines[i + 1])) count += 1;
+      }
+      return count;
+    });
+    await page.waitForFunction(() => /Загрузить еще/.test(document.body.innerText) || /Пожертвований\s*[—-]\s*\d+/.test(document.body.innerText), { timeout: 20_000 });
+    await new Promise(resolve => setTimeout(resolve, 800));
 
     for (let i = 0; i < 20; i += 1) {
+      const before = await countVisibleRows();
       const clicked = await page.evaluate(() => {
         const button = [...document.querySelectorAll('button')].find(b => /Загрузить еще/.test(b.innerText || '') && !b.disabled);
         if (!button) return false;
@@ -49,21 +59,26 @@ async function scrape() {
         return true;
       });
       if (!clicked) break;
-      await new Promise(resolve => setTimeout(resolve, 550));
+      await page.waitForFunction(previous => {
+        const lines = document.body.innerText.split(/\n+/).map(v => v.replace(/\u00a0/g, ' ').trim()).filter(Boolean);
+        let current = 0;
+        for (let j = 1; j < lines.length - 1; j += 1) {
+          if (/^[\d ]+\s*₽$/.test(lines[j]) && /^\d{2}\.\d{2}\.\d{4}$/.test(lines[j + 1])) current += 1;
+        }
+        const more = [...document.querySelectorAll('button')].some(b => /Загрузить еще/.test(b.innerText || ''));
+        return current > previous || !more;
+      }, { timeout: 10_000 }, before).catch(() => {});
     }
 
     const result = await page.evaluate(() => {
       const clean = value => String(value || '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
-      const pattern = /^(.+?)\s+([\d ]+)\s*₽\s+(\d{2}\.\d{2}\.\d{4})$/;
-      const candidates = [...document.querySelectorAll('li, div')].filter(el => {
-        const text = clean(el.innerText);
-        if (!pattern.test(text)) return false;
-        return ![...el.children].some(child => pattern.test(clean(child.innerText)));
-      });
-      const rows = candidates.map(el => {
-        const match = clean(el.innerText).match(pattern);
-        return { name: clean(match[1]), amount: Number(match[2].replace(/\s/g, '')), date: match[3] };
-      }).filter(row => row.amount > 0);
+      const lines = document.body.innerText.split(/\n+/).map(clean).filter(Boolean);
+      const rows = [];
+      for (let i = 1; i < lines.length - 1; i += 1) {
+        if (/^[\d ]+\s*₽$/.test(lines[i]) && /^\d{2}\.\d{2}\.\d{4}$/.test(lines[i + 1])) {
+          rows.push({ name: lines[i - 1], amount: Number(lines[i].replace(/[^\d]/g, '')), date: lines[i + 1] });
+        }
+      }
       const pageText = clean(document.body.innerText);
       const countMatch = pageText.match(/Пожертвований\s*[—-]\s*(\d+)/);
       return { rows, count: countMatch ? Number(countMatch[1]) : rows.length };
