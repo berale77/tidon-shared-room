@@ -14,13 +14,32 @@ function rate(req,key,max,windowMs){const ip=String(req.headers['x-forwarded-for
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>16000)throw Error('large');}return JSON.parse(s||'{}');}
 
 const lockedPrintPdfs=new Map();
+const activeRoster=[{"id":1,"name":"101 · יוסי"},{"id":48,"name":"108 · מאיר"},{"id":49,"name":"109 · חוני"},{"id":50,"name":"110 · אריק"},{"id":52,"name":"112 · זושי"},{"id":57,"name":"117 · שמוליק"},{"id":63,"name":"123 · לוי"},{"id":64,"name":"124 · מנואל"},{"id":65,"name":"125 · מוטי"},{"id":68,"name":"128 · אריאל"},{"id":73,"name":"133 · יעקב ליפסקר"},{"id":79,"name":"139 · יעקב"},{"id":80,"name":"140 · זבי"}];
+function applyClassRoster(data,pathname){
+ const serialized=JSON.stringify(activeRoster);
+ if(pathname==='/'){
+  return data.replace(/const LOCKED_PEOPLE=\[[^\n]*?\];/,'const LOCKED_PEOPLE='+serialized+';')
+   .replace("S.people.map(p=>(p.id+1)+': '+p.name).join('\\n')","S.people.map(p=>p.name).join('\\n')")
+   .replace("ערכת הכרטיסים הקבועה נעולה: 100–140, 123 כרטיסים.","ערכת הכרטיסים הקבועה: 13 משתתפים, 39 כרטיסים.")
+   .replace("הדפסת 123 הכרטיסים","הדפסת 39 הכרטיסים")
+   .replace(' <small>#${p.id+1}</small>','');
+ }
+ if(pathname==='/shared.js'){
+  return data.replace(/const roster=\[[^\n]*?\], questions=/,'const roster='+serialized+', questions=')
+   .replace('personLabel=function(p,people){return host&&mode===\'host\'?\x60#${p.id+1} · ${p.name}\x60:baseLabel(p,people);};','personLabel=function(p,people){return p.name;};')
+   .replace("🔒 41","🔒 13").replace("<small>41 · ","<small>13 · ")
+   .replace("123 исходных QR-кода · участники 100–140 · 9 карточек на листе A4 · 14 страниц","39 исходных QR-кодов · 13 участников · 9 карточек на листе A4 · 5 страниц")
+   .replace("123 קודי QR מקוריים · משתתפים 100–140 · 9 כרטיסים בדף A4 · 14 עמודים","39 קודי QR מקוריים · 13 משתתפים · 9 כרטיסים בדף A4 · 5 עמודים");
+ }
+ return data;
+}
 function cardsPdf(large=false){
  if(lockedPrintPdfs.has(large))return lockedPrintPdfs.get(large);
  const html=fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8');
  const qr=JSON.parse(html.match(/(?:const|let|var) donutQR\s*=\s*(\[[^\n]*?\]);/)[1]);
- const people=JSON.parse(html.match(/const LOCKED_PEOPLE=(\[[^\n]*?\]);/)[1]);
- const cards=people.flatMap(p=>[1,2,3].map(n=>({label:p.name,n,m:qr[p.id*3+n-1]})));
- if(cards.length!==123||cards.some(c=>!/^[01]{841}$/.test(c.m)||!/^\d+$/.test(c.label)))throw Error('Invalid locked deck');
+ const people=activeRoster;
+ const cards=people.flatMap(p=>[1,2,3].map(n=>({label:p.name.split(' · ')[0],n,m:qr[p.id*3+n-1]})));
+ if(cards.length!==39||cards.some(c=>!/^[01]{841}$/.test(c.m)||!/^\d+$/.test(c.label)))throw Error('Invalid locked deck');
  const pdfBuffer=Buffer.from((function buildPDF(cards){
  const objects=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
  const kids=[],fmt=n=>Number(n.toFixed(3)).toString();
@@ -136,7 +155,7 @@ const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(self), microphone=()');
  const musicMatch=p.match(/^\/music\/hanukkah-([12])\.mp3$/);if(req.method==='GET'&&musicMatch)return await streamHanukkah(req,res,Number(musicMatch[1])-1);
  if(req.method==='GET'&&p==='/cards.pdf'){const data=cardsPdf(u.searchParams.get('size')==='large');res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':u.searchParams.has('download')?'attachment; filename="tidon-cards.pdf"':'inline; filename="tidon-cards.pdf"','Content-Length':data.length,'Cache-Control':'no-store'});return res.end(data);}
- if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}if(p==='/shared.js'){data=data.toString('utf8').replace("if(phase==='preview')return;let step=0;","return;let step=0;").replace("button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);","button.remove();").replace("button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});","/* music controls are at the bottom */");}res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
+ if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}if(p==='/shared.js'){data=data.toString('utf8').replace("if(phase==='preview')return;let step=0;","return;let step=0;").replace("button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);","button.remove();").replace("button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});","/* music controls are at the bottom */");}if(p==='/'||p==='/shared.js')data=applyClassRoster(data.toString('utf8'),p);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
  if(p==='/health')return json(res,200,{ok:true});
  if(p==='/api/rooms'&&req.method==='POST'){
   if(!rate(req,'create',30,60000)||rooms.size>=500)return json(res,429,{error:'יותר מדי חדרים. נסו שוב מאוחר יותר.'});
