@@ -2,7 +2,7 @@
 const http=require('node:http'), fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const QR=require('./vendor/QRCode'), ECC=require('./vendor/QRCode/QRErrorCorrectLevel');
 const TTL=2*60*60*1000, rooms=new Map(), limits=new Map();
-const assets={ '/':['index.html','text/html; charset=utf-8'], '/shared.js':['shared.js','text/javascript; charset=utf-8'], '/shared.css':['shared.css','text/css; charset=utf-8']};
+const assets={ '/':['index.html','text/html; charset=utf-8'], '/shared.js':['shared.js','text/javascript; charset=utf-8'], '/shared.css':['shared.css','text/css; charset=utf-8'], '/cheder-theme.css':['cheder-theme.css','text/css; charset=utf-8'], '/cheder-theme.js':['cheder-theme.js','text/javascript; charset=utf-8']};
 const token=()=>crypto.randomBytes(24).toString('hex');
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 function room(code,rid){const r=rooms.get(code);if(!r||r.expires<=Date.now()||(rid&&rid!==r.rid))return null;return r;}
@@ -13,36 +13,16 @@ function expire(r){rooms.delete(r.code);for(const c of r.clients){send(c,'expire
 function rate(req,key,max,windowMs){const ip=String(req.headers['x-forwarded-for']||req.socket.remoteAddress).split(',').pop().trim();const k=key+':'+ip;let x=limits.get(k);if(!x||x.until<Date.now())limits.set(k,x={n:0,until:Date.now()+windowMs});return ++x.n<=max;}
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>16000)throw Error('large');}return JSON.parse(s||'{}');}
 
+const lockedParticipants=JSON.parse(fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8').match(/const LOCKED_PEOPLE=(\[[^\n]*?\]);/)[1]);
+const lockedPlayerIds=new Set(lockedParticipants.map(p=>p.id));
 const lockedPrintPdfs=new Map();
-const activeRoster=[{"id":1,"name":"101 · יוסי"},{"id":48,"name":"108 · מאיר"},{"id":49,"name":"109 · חוני"},{"id":50,"name":"110 · אריק"},{"id":52,"name":"112 · זושי"},{"id":57,"name":"117 · שמוליק"},{"id":63,"name":"123 · לוי"},{"id":64,"name":"124 · מנואל"},{"id":65,"name":"125 · מוטי"},{"id":68,"name":"128 · אריאל"},{"id":73,"name":"133 · יעקב ליפסקר"},{"id":79,"name":"139 · יעקב"},{"id":80,"name":"140 · זבי"}];
-const activeQuiz=[{"id":"cheder-hanukkah-2026-1","text":"מה הייתה המדינה של אנטיוכוס?","answers":["יוון","אנטיוכיה","אלכסנדריה"],"correct":2},{"id":"cheder-hanukkah-2026-2","text":"מי היה המשנה למלך אנטיוכוס?","answers":["אפולוניוס","ניקנור","בכריס"],"correct":3},{"id":"cheder-hanukkah-2026-4","text":"באילו מילים מתחילה הסוגיה במסכת שבת בעניין חנוכה?","answers":["כיצד מדליקים","מאי חנוכה","בכסליו מפני חנוכה השלוחים יוצאים"],"correct":2},{"id":"cheder-hanukkah-2026-6","text":"מי הרג את ניקנור?","answers":["יוחנן","יהודה","אלעזר"],"correct":1},{"id":"cheder-hanukkah-2026-7","text":"מאיזו רוח לאיזו רוח צריך להדליק?","answers":["ממזרח למערב","ממערב למזרח","מצפון למערב"],"correct":1},{"id":"cheder-hanukkah-2026-8","text":"כמה זמן צריכים הנרות לדלוק (להידור)?","answers":["45 רבעי שעה","50 דקות","3 רבעי שעה"],"correct":2},{"id":"cheder-hanukkah-2026-11","text":"היכן פגשו היוונים את המכבים?","answers":["הר מודעית","מודיעין","עמק סמוך לגבול מצרים"],"correct":1},{"id":"cheder-hanukkah-2026-12","text":"מי היה המצביא בקרב שהתרחש בהר מודעית?","answers":["פיליפוס","אפולוניוס","סירון"],"correct":1},{"id":"cheder-hanukkah-2026-13","text":"בקרב הגדול ביותר החשמונאים חיכו לעזרה ממדינה אחרת. ממי הם חיכו לעזרה?","answers":["רומא","מצרים","פרס"],"correct":3},{"id":"cheder-hanukkah-2026-15","text":"בקרב הבא מי הצטרפו ליוונים?","answers":["פלשת","מדי","מצרים"],"correct":1},{"id":"cheder-hanukkah-2026-18","text":"כמה יוונים הרג יהודה בקרב האחרון?","answers":["9000","10000","5050"],"correct":1},{"id":"cheder-hanukkah-2026-19","text":"מי נפל בקרב זה?","answers":["אלעזר","שמעון","יונתן"],"correct":1},{"id":"cheder-hanukkah-2026-20","text":"את מי רצו היוונים להרוג ולנקום בו?","answers":["יונתן","יוחנן","יהודה"],"correct":1},{"id":"cheder-hanukkah-2026-21","text":"מה היה סופו של אנטיוכוס?","answers":["עלו בו תולעים","התכסה בשחין בכל גופו והשתגע","שתי התשובות נכונות"],"correct":1},{"id":"cheder-hanukkah-2026-22","text":"באיזה שמן מצווה מן המובחר להדליק נרות חנוכה?","answers":["שמן זית","שמן חמניות","שמן תירס"],"correct":1},{"id":"cheder-hanukkah-2026-23","text":"איזה נר מדליקים ראשון בכל לילה לאחר הלילה הראשון?","answers":["הנר הישן ביותר","הנר החדש שהוספנו","השמש בלבד"],"correct":2},{"id":"cheder-hanukkah-2026-24","text":"מתי מברכים שהחיינו על הדלקת נרות חנוכה?","answers":["בכל לילה","רק בלילה האחרון","בלילה הראשון שמדליקים השנה"],"correct":3},{"id":"cheder-hanukkah-2026-25","text":"האם מותר להשתמש באור נרות חנוכה לקריאה?","answers":["כן","לא","רק בלילה הראשון"],"correct":2},{"id":"cheder-hanukkah-2026-26","text":"מה מדליקים קודם בערב שבת חנוכה?","answers":["נרות חנוכה","נרות שבת","את שניהם יחד"],"correct":1}];
-function applyClassRoster(data,pathname){
- const serialized=JSON.stringify(activeRoster);
- if(pathname==='/'){
-  return data.replace(/const LOCKED_PEOPLE=\[[^\n]*?\];/,'const LOCKED_PEOPLE='+serialized+';')
-   .replace("S.people.map(p=>(p.id+1)+': '+p.name).join('\\n')","S.people.map(p=>p.name).join('\\n')")
-   .replace("ערכת הכרטיסים הקבועה נעולה: 100–140, 123 כרטיסים.","ערכת הכרטיסים הקבועה: 13 משתתפים, 39 כרטיסים.")
-   .replace("הדפסת 123 הכרטיסים","הדפסת 39 הכרטיסים")
-   .replace(' <small>#${p.id+1}</small>','');
- }
- if(pathname==='/shared.js'){
-  return data.replace(/const roster=\[[^\n]*?\], questions=\[[^\n]*?\];/,'const roster='+serialized+', questions='+JSON.stringify(activeQuiz)+';')
-   .replace('lock();\nif(S.run &&','if(localStorage.getItem(\'tidon-cheder-quiz-v2\')!==\'1\'){S.questions=copy(questions);S.run=null;S.demo=null;S.page=\'home\';localStorage.setItem(\'tidon-custom-questions-v1\',\'1\');localStorage.setItem(\'tidon-cheder-quiz-v2\',\'1\');}\nlock();\nif(S.run &&')
-   .replace("tr('תידון הסופגניות','Викторина пончиков')","tr('משחק חידון חנוכה — חדר מנחם פטרבורג','Ханукальная викторина — Хедер Менахем Петербург')")
-   .replace('personLabel=function(p,people){return host&&mode===\'host\'?\x60#${p.id+1} · ${p.name}\x60:baseLabel(p,people);};','personLabel=function(p,people){return p.name;};')
-   .replace("🔒 41","🔒 13").replace("<small>41 · ","<small>13 · ")
-   .replace("123 исходных QR-кода · участники 100–140 · 9 карточек на листе A4 · 14 страниц","39 исходных QR-кодов · 13 участников · 9 карточек на листе A4 · 5 страниц")
-   .replace("123 קודי QR מקוריים · משתתפים 100–140 · 9 כרטיסים בדף A4 · 14 עמודים","39 קודי QR מקוריים · 13 משתתפים · 9 כרטיסים בדף A4 · 5 עמודים");
- }
- return data;
-}
 function cardsPdf(large=false){
  if(lockedPrintPdfs.has(large))return lockedPrintPdfs.get(large);
  const html=fs.readFileSync(path.join(__dirname,'public','index.html'),'utf8');
  const qr=JSON.parse(html.match(/(?:const|let|var) donutQR\s*=\s*(\[[^\n]*?\]);/)[1]);
- const people=activeRoster;
- const cards=people.flatMap(p=>[1,2,3].map(n=>({label:p.name.split(' · ')[0],n,m:qr[p.id*3+n-1]})));
- if(cards.length!==39||cards.some(c=>!/^[01]{841}$/.test(c.m)||!/^\d+$/.test(c.label)))throw Error('Invalid locked deck');
+ const people=lockedParticipants;
+ const cards=people.flatMap(p=>[1,2,3].map(n=>({label:String(p.number),n,m:qr[p.id*3+n-1]})));
+ if(cards.length!==lockedPlayerIds.size*3||cards.some(c=>!/^[01]{841}$/.test(c.m)||!/^\d+$/.test(c.label)))throw Error('Invalid locked deck');
  const pdfBuffer=Buffer.from((function buildPDF(cards){
  const objects=['','<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>'];
  const kids=[],fmt=n=>Number(n.toFixed(3)).toString();
@@ -158,7 +138,7 @@ const server=http.createServer(async(req,res)=>{try{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Permissions-Policy','camera=(self), microphone=()');
  const musicMatch=p.match(/^\/music\/hanukkah-([12])\.mp3$/);if(req.method==='GET'&&musicMatch)return await streamHanukkah(req,res,Number(musicMatch[1])-1);
  if(req.method==='GET'&&p==='/cards.pdf'){const data=cardsPdf(u.searchParams.get('size')==='large');res.writeHead(200,{'Content-Type':'application/pdf','Content-Disposition':u.searchParams.has('download')?'attachment; filename="tidon-cards.pdf"':'inline; filename="tidon-cards.pdf"','Content-Length':data.length,'Cache-Control':'no-store'});return res.end(data);}
- if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}if(p==='/shared.js'){data=data.toString('utf8').replace("if(phase==='preview')return;let step=0;","return;let step=0;").replace("button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);","button.remove();").replace("button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});","/* music controls are at the bottom */");}if(p==='/'||p==='/shared.js')data=applyClassRoster(data.toString('utf8'),p);res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
+ if(req.method==='GET'&&assets[p]){const [f,type]=assets[p];let data=fs.readFileSync(path.join(__dirname,'public',f));if(p==='/'){data=data.toString('utf8').replace(/\(\(\)=>\{const a=new Audio\('(data:audio\/mpeg;base64,[A-Za-z0-9+/=]+)'\);a\.loop=true;[\s\S]*?(?=<\/script>)/,()=> '('+hanukkahPlayer.toString()+')();');}if(p==='/shared.js'){data=data.toString('utf8').replace("if(phase==='preview')return;let step=0;","return;let step=0;").replace("button.onclick=()=>{muted=!muted;if(!audio)muted=false;unlock();decorate();};b.append(button);","button.remove();").replace("button(settings,sound?tr('כיבוי מוזיקה','Выключить музыку'):tr('הפעלת מוזיקה','Включить музыку'),()=>{sound=!sound;unlock();last='';paint();});","/* music controls are at the bottom */");}res.writeHead(200,{'Content-Type':type,'Cache-Control':'no-store'});return res.end(data);}
  if(p==='/health')return json(res,200,{ok:true});
  if(p==='/api/rooms'&&req.method==='POST'){
   if(!rate(req,'create',30,60000)||rooms.size>=500)return json(res,429,{error:'יותר מדי חדרים. נסו שוב מאוחר יותר.'});
@@ -189,14 +169,14 @@ const server=http.createServer(async(req,res)=>{try{
  if(op==='state'||op==='close'){
   if(req.headers.authorization!=='Bearer '+r.host)return json(res,403,{error:'רק המנחה יכול לבצע פעולה זו'});
   if(op==='close'){expire(r);return json(res,200,{ok:true});}
-  if(!Number.isSafeInteger(b.seq)||b.seq<1||typeof b.epoch!=='string'||b.epoch.length>150||!Number.isInteger(b.round)||b.round<0||!Array.isArray(b.players)||b.players.length>120||b.players.some(x=>!Number.isInteger(x)||x<0||x>=120)||new Set(b.players).size!==b.players.length||typeof b.open!=='boolean')return json(res,400,{error:'מצב לא תקין'});
+  if(!Number.isSafeInteger(b.seq)||b.seq<1||typeof b.epoch!=='string'||b.epoch.length>150||!Number.isInteger(b.round)||b.round<0||!Array.isArray(b.players)||b.players.length>lockedPlayerIds.size||b.players.some(x=>!Number.isInteger(x)||!lockedPlayerIds.has(x))||new Set(b.players).size!==b.players.length||typeof b.open!=='boolean')return json(res,400,{error:'מצב לא תקין'});
   if(b.seq<=r.seq)return json(res,200,view(r,true));
   if(r.epoch!==b.epoch)r.votes={};r.seq=b.seq;r.epoch=b.epoch;r.round=b.round;r.players=b.players;r.open=b.open;broadcast(r);return json(res,200,view(r,true));
  }
  if(op==='votes'){
   if(!rate(req,'votes',500,60000))return json(res,429,{error:'יותר מדי סריקות'});
   if(!r.open||b.epoch!==r.epoch)return json(res,409,{error:'הסיבוב הסתיים או עוד לא נפתח.'});
-  if(!Array.isArray(b.votes)||!b.votes.length||b.votes.length>120||b.votes.some(v=>!v||!r.players.includes(v.id)||![1,2,3].includes(v.answer)||Object.keys(v).some(k=>!['id','answer'].includes(k))))return json(res,400,{error:'תשובה לא תקינה'});
+  if(!Array.isArray(b.votes)||!b.votes.length||b.votes.length>lockedPlayerIds.size||b.votes.some(v=>!v||!r.players.includes(v.id)||![1,2,3].includes(v.answer)||Object.keys(v).some(k=>!['id','answer'].includes(k))))return json(res,400,{error:'תשובה לא תקינה'});
   let added=0;for(const v of b.votes)if(!Object.hasOwn(r.votes,v.id)){r.votes[v.id]=v.answer;added++;}
   if(added)broadcast(r);return json(res,200,{added,count:Object.keys(r.votes).length});
  }
