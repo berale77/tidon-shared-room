@@ -667,7 +667,7 @@ async function openCamera(){
  modal('צילום הקבוצה','<p class="muted">פותחים את המצלמה…</p><video class="photoVideo" playsinline autoplay muted></video>',btn('העלאת קובץ','upload','upload'));
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error();
-  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:4096},height:{ideal:3072}},audio:false});
+  const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2560},height:{ideal:1440}},audio:false});
   if(token!==pendingCamera||!$('#modal').open){st.getTracks().forEach(t=>t.stop());return;}
   stream=st;const video=$('.photoVideo');video.srcObject=stream;await video.play();if(token!==pendingCamera)return;
   $('.modalBody p').textContent='כוונו כך שכל הכרטיסים ייכנסו לתמונה.';$('.modalFoot').innerHTML=btn('צילום תמונה אחת','shutter','camera','primary')+btn('העלאת קובץ','upload','upload');
